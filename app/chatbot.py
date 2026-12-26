@@ -1,5 +1,8 @@
-from app.retrieve import retrieve_chunks, collection
+import sys
+from app.retrieve import retrieve_chunks, retrieve_multihop, rerank_candidates, collection
+from app.rag_config import DEFAULT_RAG_CONFIG
 from google import genai
+from google.genai import types
 from dotenv import load_dotenv
 import os
 import traceback
@@ -13,15 +16,41 @@ from app.memory import (
     get_retrieval_memory,
     save_retrieval_memory,
 )
+from app.database import (
+    collection_exists,
+    get_collection_documents,
+    register_collection_session,
+)
+
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+def safe_print(*args, **kwargs):
+    try:
+        print(*args, **kwargs)
+    except Exception:
+        try:
+            cleaned = [str(a).encode("ascii", "replace").decode("ascii") for a in args]
+            print(*cleaned, **kwargs)
+        except Exception:
+            pass
 
 load_dotenv()
 
-import streamlit as st
+from functools import lru_cache
 
-@st.cache_resource(show_spinner=False)
+@lru_cache(maxsize=None)
 def get_gemini_client():
     return genai.Client(
-        api_key=os.getenv("GEMINI_API_KEY")
+        api_key=os.getenv("GEMINI_API_KEY"),
+        http_options=types.HttpOptions(
+            timeout=25000,
+            retry_options=types.HttpRetryOptions(attempts=1),
+        ),
     )
 
 class GeminiClientProxy:
@@ -35,115 +64,380 @@ def is_conversational(text):
     greetings = {"hi", "hello", "hey", "hola", "who are you", "what is your name", "greetings", "good morning", "good afternoon", "good evening", "help", "thanks", "thank you"}
     return text_clean in greetings
 
-def triage_user_query(history, question, documents_list):
-    docs_pool = ", ".join(documents_list) if documents_list else "None"
-    history_str = ""
-    for msg in history[-6:]:
-        role = msg["role"]
-        content = msg["content"]
-        if "||CITATIONS||" in content:
-            content = content.split("||CITATIONS||")[0]
-        history_str += f"{role}: {content}\n"
-        
-    prompt = f"""
-    Analyze the recent conversation history and the student's latest follow-up question.
-    You must classify the user's query intent, identify the specific query type, identify the active topic, determine if the user has switched subjects/topics, and generate a standalone rewritten search query.
-    
-    Uploaded documents list: [{docs_pool}]
-    
-    Conversation History:
-    {history_str}
-    
-    Student's Latest Question:
-    {question}
-    
-    PRONOUN & CONTEXT RESOLUTION RULES:
-    1. Resolve all pronouns/references (e.g. "this", "that", "these", "those", "them", "it", "first one", "second one", "former", "latter", "previous one") to their concrete names/documents from the conversation history.
-    2. Comparison context preservation: If the history discussed a comparison between A and B (e.g. MTH176 and MTH178) and the follow-up asks "What changed?", rewrite it to: "What changed between A and B?".
-    3. Diagram-specific rewriting: If the student asks to "explain the graph" or "explain the figure", rewrite it to target the active topic (e.g. "Explain the graph associated with Polynomial Regression").
-    
-    CLASSIFICATION RULES:
-    - INTENT: Choose one of:
-      1. "Follow-up" (asking for more examples, formula, advantages, explanation of the active topic).
-      2. "New Topic" (explicitly asking about a new concept, like switching from OLS to Sets, or starting a new topic).
-      3. "Document Task" (requesting MCQs, notes, exam summaries, or syllabus outlines).
-      4. "General Knowledge" (asking questions completely unrelated to the course documents).
-      
-    - QUERY TYPE: Classify the specific query style:
-      1. "definition": Student wants a definition, meaning, or brief concept description.
-      2. "comparison": Student wants comparison, difference, or comparison table.
-      3. "summary": Student wants a summary, overview, or bullet-point synopsis.
-      4. "formula": Student wants mathematical equations, expressions, derivations, or formulas.
-      5. "mcq": Student requests MCQs, quizzes, or is asking/answering options.
-      6. "viva": Student requests viva prep, oral test questions, or interactive study.
-      7. "notes": Student requests study notes, outlines, or curriculum revision.
-      8. "explanation": Student requests detailed conceptual explanation.
-      9. "general": General search/queries.
-      
-    - ACTIVE TOPIC: Identify the main subject of discussion (e.g. "OLS", "Sets"). If the intent is "New Topic", identify the new topic.
-    - REWRITTEN QUERY: Formulate a standalone query that replaces relative pronouns ("it", "this", "explain more") with concrete names.
-    - TARGET PDF HINT: Identify if one of the uploaded documents matches the active topic (e.g. if topic is Sets and a math pdf exists in the list, hint that pdf).
-    
-    Respond ONLY with a valid JSON object matching this structure:
-    {{
-      "intent": "Follow-up" | "New Topic" | "Document Task" | "General Knowledge",
-      "query_type": "definition" | "comparison" | "summary" | "formula" | "mcq" | "viva" | "notes" | "explanation" | "general",
-      "active_topic": "topic name",
-      "active_subject": "subject area",
-      "rewritten_query": "standalone search query",
-      "target_pdf_hint": "filename.pdf or null",
-      "reason_for_topic_switch": "reason statement",
-      "reason_for_document_selection": "reason statement"
-    }}
-    Do not add markdown formatting, code block markers (like ```json), or any surrounding text.
+def call_gemini_cascade(prompt: str) -> str | None:
     """
-    
-    try:
-        response = client.models.generate_content(
-            model="gemini-3.1-flash-lite",
-            contents=prompt
-        )
-        text = response.text.strip()
-        if text.startswith("```"):
-            text = text.split("\n", 1)[1]
-        if text.endswith("```"):
-            text = text.rsplit("\n", 1)[0]
-        text = text.strip()
-        
-        data = json.loads(text)
-        return data
-    except Exception as e:
-        print(f"DEBUG - Triage failed: {e}")
-        
-        # Rule-based conversational query rewriting fallback
-        rewritten = question
-        prev_topic = None
-        if history:
-            for prev_msg in reversed(history[-4:]):
-                content = prev_msg.get("content", "")
-                if "||CITATIONS||" in content:
-                    content = content.split("||CITATIONS||")[0]
-                # Look for course codes or topic terms in past messages
-                found_codes = re.findall(r'\b[a-zA-Z]{2,4}\d{3,4}\b', content)
-                if found_codes:
-                    prev_topic = " and ".join(list(set(found_codes)))
-                    break
-                    
-        low_q = question.lower()
-        follow_up_triggers = {"this", "these", "it", "them", "two", "changed", "difference", "compare", "more", "explain"}
-        if prev_topic and any(w in low_q for w in follow_up_triggers):
-            rewritten = f"{question} regarding {prev_topic}"
+    Resilient LLM generation cascade across working Gemini models.
+    Cascades on 429/404/Quota errors to guarantee fast response without timing out.
+    """
+    models_to_try = [
+        "gemini-flash-lite-latest",
+        "gemini-flash-latest",
+        "gemini-3.8-flash",
+    ]
+    for model_name in models_to_try:
+        try:
+            res = client.models.generate_content(
+                model=model_name,
+                contents=prompt
+            )
+            if res and hasattr(res, 'text') and res.text:
+                return res.text.strip()
+        except Exception as err:
+            safe_print(f"DEBUG - Model '{model_name}' call failed: {err}")
+            continue
+    return None
 
-        return {
-            "intent": "Follow-up" if prev_topic else "New Topic",
-            "query_type": "comparison" if "difference" in low_q or "changed" in low_q or "compare" in low_q else "general",
-            "active_topic": prev_topic or question,
-            "active_subject": "General",
-            "rewritten_query": rewritten,
-            "target_pdf_hint": None,
-            "reason_for_topic_switch": "Fallback rule-based rewriting",
-            "reason_for_document_selection": "Fallback"
-        }
+
+def call_gemini_cascade_stream(prompt: str):
+    """
+    Yield text chunks progressively from Gemini's streaming API across the model cascade.
+    Falls back cleanly to the next model only if failure occurs before yielding any text.
+    Raises RuntimeError if a stream fails or truncates mid-generation so callers never emit partial data as complete.
+    """
+    models_to_try = [
+        "gemini-flash-lite-latest",
+        "gemini-flash-latest",
+        "gemini-3.8-flash",
+    ]
+    last_err = None
+    for model_name in models_to_try:
+        yielded = False
+        try:
+            last_finish_reason = None
+            for chunk in client.models.generate_content_stream(
+                model=model_name,
+                contents=prompt,
+            ):
+                candidates = getattr(chunk, "candidates", None)
+                if candidates:
+                    fr = getattr(candidates[0], "finish_reason", None)
+                    if fr is not None:
+                        last_finish_reason = str(fr)
+                chunk_text = getattr(chunk, "text", None)
+                if chunk_text:
+                    yielded = True
+                    yield chunk_text
+            if yielded:
+                if last_finish_reason and any(bad in last_finish_reason.upper() for bad in ("SAFETY", "RECITATION")):
+                    raise RuntimeError(f"Generation stopped early ({last_finish_reason}).")
+                return
+        except Exception as err:
+            last_err = err
+            safe_print(f"DEBUG - Stream model '{model_name}' failed: {err}")
+            if yielded:
+                raise RuntimeError(f"Stream interrupted mid-generation: {err}") from err
+            continue
+    if last_err:
+        raise RuntimeError(f"All streaming models failed: {last_err}") from last_err
+
+
+def fast_triage(history, question, documents_list):
+    """
+    Fast rule-based query classification. Runs in <1ms.
+    Replaces the slow LLM-based triage that was causing 95%+ of pipeline latency.
+    """
+    low_q = question.lower().strip()
+    
+    # --- Query Type Classification ---
+    query_type = "general"
+    if any(w in low_q for w in ("compare", "difference", "differences", "vs", "versus", "distinguish")):
+        query_type = "comparison"
+    elif any(w in low_q for w in ("summarize", "summary", "overview", "synopsis", "outline")):
+        query_type = "summary"
+    elif any(w in low_q for w in ("flashcard", "flashcards", "revision notes", "study notes", "key points", "takeaways", "key topics")):
+        query_type = "notes"
+    elif any(w in low_q for w in ("formula", "equation", "derivation", "derive", "mathematical")):
+        query_type = "formula"
+    elif any(w in low_q for w in ("mcq", "quiz", "multiple choice")):
+        query_type = "mcq"
+    elif re.search(r'\b(?:question|qn|q\.?)\s*(?:no\.?\s*)?\d+', low_q):
+        query_type = "mcq"
+    elif any(w in low_q for w in ("viva", "oral", "interview question")):
+        query_type = "viva"
+    elif any(w in low_q for w in ("teach me", "help me understand", "from scratch", "explain in detail", "explain deeply", "detailed", "in depth", "elaborate")):
+        query_type = "explanation"
+    elif any(w in low_q for w in ("what is", "what are", "define", "definition", "meaning of")):
+        query_type = "definition"
+    
+    # --- Intent Classification ---
+    anaphoric_triggers = {"it", "them", "that", "those", "previous", "above", "former", "latter", "earlier", "before", "previously", "remember"}
+    q_tokens = low_q.split()
+    has_anaphora = any(w in q_tokens for w in anaphoric_triggers)
+    has_recall_phrase = any(
+        p in low_q for p in ("we discussed", "i asked", "last time", "from this chat", "our conversation", "first question", "what did we")
+    )
+    # Only treat "this/these" as follow-up if the query is short and doesn't name a new standalone topic
+    has_short_this = ("this" in q_tokens or "these" in q_tokens) and len(q_tokens) <= 5 and not any(
+        k in low_q for k in ("document", "pdf", "file", "code", "note")
+    )
+    has_follow_up_signal = has_anaphora or has_recall_phrase or has_short_this
+    
+    doc_task_triggers = {
+        "summarize", "summary", "notes", "mcq", "quiz", "exam", "syllabus",
+        "flashcard", "flashcards", "key topics", "main concepts", "in simple terms",
+        "explain simply", "core concepts", "key concepts", "core definitions",
+    }
+    has_doc_task_signal = any(w in low_q for w in doc_task_triggers)
+    
+    # Extract previous topic from history
+    prev_topic = None
+    if history:
+        for prev_msg in reversed(history[-4:]):
+            content = prev_msg.get("content", "")
+            if "||DEBUG||" in content:
+                try:
+                    debug_part = content.split("||DEBUG||", 1)[1]
+                    debug_data = json.loads(debug_part)
+                    prev_topic = debug_data.get("active_topic")
+                    if prev_topic and prev_topic != "None":
+                        break
+                except Exception:
+                    pass
+            if "||CITATIONS||" in content:
+                content = content.split("||CITATIONS||")[0]
+            # Look for course codes or topic terms
+            found_codes = re.findall(r'\b[a-zA-Z]{2,4}\d{3,4}\b', content)
+            if found_codes:
+                prev_topic = " and ".join(list(set(found_codes)))
+                break
+    
+    if has_doc_task_signal:
+        intent = "Document Task"
+    elif has_follow_up_signal and prev_topic:
+        intent = "Follow-up"
+    elif prev_topic and len(low_q.split()) <= 4:
+        intent = "Follow-up"
+    else:
+        intent = "New Topic"
+    
+    # --- Query Rewriting (pronoun resolution) ---
+    rewritten = question
+    if intent == "Follow-up" and prev_topic:
+        pronouns_in_q = {"it", "this", "that", "these", "those", "them"}
+        q_words = set(low_q.split())
+        if q_words & pronouns_in_q:
+            rewritten = f"{question} regarding {prev_topic}"
+    
+    # --- Active Topic Extraction ---
+    # Strip question words to get the topic
+    active_topic = question
+    for prefix in ("what is ", "what are ", "define ", "explain ", "describe ", "what does "):
+        if low_q.startswith(prefix):
+            active_topic = question[len(prefix):].strip().rstrip("?").strip()
+            break
+    if not active_topic or len(active_topic) < 2:
+        active_topic = question
+    
+    # --- Target PDF Hint ---
+    target_pdf_hint = None
+    if documents_list:
+        for doc_name in documents_list:
+            stem = Path(doc_name).stem.lower().replace("_", " ").replace("-", " ")
+            if any(word in stem for word in low_q.split() if len(word) > 3):
+                target_pdf_hint = doc_name
+                break
+    
+    return {
+        "intent": intent,
+        "query_type": query_type,
+        "active_topic": active_topic,
+        "active_subject": "General",
+        "rewritten_query": rewritten,
+        "target_pdf_hint": target_pdf_hint,
+        "reason_for_topic_switch": f"Rule-based: {intent}",
+        "reason_for_document_selection": f"Matched: {target_pdf_hint}" if target_pdf_hint else "All documents"
+    }
+
+
+def classify_and_decompose_query(
+    question: str,
+    rewritten_query: str,
+    query_type: str,
+    intent: str,
+) -> tuple[str, list[str]]:
+    """
+    Classify retrieval complexity (single_hop | multi_hop | comparative | analytical)
+    and decompose complex/multi-part queries into independently retrievable sub-questions.
+    Simple single-hop queries stay as a single query to avoid unnecessary latency.
+    """
+    q = (rewritten_query or question).strip()
+    low_q = q.lower()
+
+    if query_type == "comparison":
+        mode = "comparative"
+    elif any(k in low_q for k in ("relate", "relationship", "impact", "affect", "combine", "trade-off", "why does", "how does")):
+        mode = "analytical"
+    elif (
+        q.count("?") > 1
+        or any(sep in low_q for sep in ("; ", " and how ", " and what ", " and why ", " and calculate ", " as well as ", " along with "))
+        or (len(low_q.split()) >= 14 and " and " in low_q)
+    ):
+        mode = "multi_hop"
+    else:
+        return "single_hop", [q]
+
+    # Split into clean sub-questions
+    raw_parts = re.split(r'\?\s+|;\s+|\band\s+(?=(?:how|what|why|when|where|which|explain|calculate|compare|describe)\b)|\bas well as\b|\balong with\b', q, flags=re.IGNORECASE)
+    sub_qs = [p.strip(" ?.,") for p in raw_parts if len(p.strip()) >= 8]
+
+    if len(sub_qs) <= 1 and " and " in low_q and len(q.split()) >= 10:
+        idx = low_q.find(" and ")
+        left = q[:idx].strip(" ?.,")
+        right = q[idx + 5 :].strip(" ?.,")
+        if len(left.split()) >= 3 and len(right.split()) >= 3:
+            sub_qs = [left, right]
+
+    if not sub_qs:
+        sub_qs = [q]
+    elif q not in sub_qs and len(sub_qs) < DEFAULT_RAG_CONFIG.max_subquestions:
+        sub_qs = sub_qs[: DEFAULT_RAG_CONFIG.max_subquestions - 1] + [q]
+
+    return mode, sub_qs[: DEFAULT_RAG_CONFIG.max_subquestions]
+
+
+def normalize_citation_tags(text: str) -> str:
+    """Expand grouped citation brackets like [Citation 1, Citation 2] or [Citation 1, 2] into [Citation 1] [Citation 2]."""
+    if not text:
+        return text
+
+    def _expand_group(match_obj):
+        nums = re.findall(r'\d+', match_obj.group(0))
+        if not nums:
+            return match_obj.group(0)
+        return " ".join(f"[Citation {n}]" for n in nums)
+
+    return re.sub(
+        r'\[(?:Citations?\s*\d+(?:\s*,\s*(?:Citations?\s*)?\d+)*)\]',
+        _expand_group,
+        text,
+        flags=re.IGNORECASE,
+    )
+
+
+def verify_claims_and_citations(
+    answer_text: str,
+    selected_candidates: list[dict],
+    min_overlap: float = DEFAULT_RAG_CONFIG.min_claim_support_overlap,
+) -> tuple[str, dict]:
+    """
+    Claim-level citation verification without extra LLM calls.
+    Checks each sentence carrying [Citation X] against chunk X's content;
+    reassigns to the best supporting chunk if X lacks support, or drops invalid tags.
+    """
+    if not answer_text or not selected_candidates:
+        return answer_text, {"verified_claims": 0, "reassigned_citations": 0, "dropped_invalid_citations": 0}
+
+    answer_text = normalize_citation_tags(answer_text)
+
+    stop = {"that", "this", "with", "from", "have", "they", "their", "which", "when", "what", "where", "were", "been", "will", "would", "could", "should", "into", "about", "also"}
+
+    def _terms(text: str) -> set[str]:
+        return {w for w in re.findall(r'[a-z0-9]{3,}', text.lower()) if w not in stop}
+
+    chunk_terms = [_terms(c.get("doc", "")) for c in selected_candidates]
+    verified = 0
+    reassigned = 0
+    dropped = 0
+
+    def _verify_sentence(match_obj):
+        nonlocal verified, reassigned, dropped
+        sent = match_obj.group(0)
+        cite_nums = [int(n) for n in re.findall(r'\[Citation (\d+)\]', sent)]
+        if not cite_nums:
+            return sent
+        s_terms = _terms(re.sub(r'\[Citation \d+\]', '', sent))
+        if not s_terms:
+            new_sent = sent
+            for c_num in cite_nums:
+                if 1 <= c_num <= len(chunk_terms):
+                    verified += 1
+                else:
+                    new_sent = new_sent.replace(f"[Citation {c_num}]", "")
+                    dropped += 1
+            return re.sub(r' {2,}', ' ', new_sent)
+
+        new_sent = sent
+        for c_num in cite_nums:
+            if 1 <= c_num <= len(chunk_terms):
+                c_t = chunk_terms[c_num - 1]
+                overlap = len(s_terms & c_t) / max(1, min(len(s_terms), 8))
+                if overlap >= min_overlap:
+                    verified += 1
+                    continue
+                # Try reassigning to a better-supporting retrieved chunk
+                best_alt = None
+                best_ov = overlap
+                for alt_idx, alt_t in enumerate(chunk_terms, start=1):
+                    alt_ov = len(s_terms & alt_t) / max(1, min(len(s_terms), 8))
+                    if alt_ov > best_ov:
+                        best_ov = alt_ov
+                        best_alt = alt_idx
+                if best_alt is not None and best_ov >= min_overlap:
+                    new_sent = new_sent.replace(f"[Citation {c_num}]", f"[Citation {best_alt}]", 1)
+                    reassigned += 1
+                    verified += 1
+                else:
+                    new_sent = new_sent.replace(f"[Citation {c_num}]", "")
+                    dropped += 1
+            else:
+                new_sent = new_sent.replace(f"[Citation {c_num}]", "")
+                dropped += 1
+        return re.sub(r' {2,}', ' ', new_sent)
+
+    # Strip any [Citation X] inside supplementary general-knowledge sections
+    _supp_start_re = re.compile(
+        r'^\s*(?:#{1,4}\s*)?(?:\*{0,2})(?:additional explanation|for further understanding|supplementary explanation|general knowledge|illustrative example\s*\(ai-generated)',
+        re.IGNORECASE,
+    )
+    _grounded_heading_re = re.compile(
+        r'^\s*(?:#{1,4}\s+\S|\*\*(?:explicit|from the document|document evidence|sources?)\b)',
+        re.IGNORECASE,
+    )
+    cleaned_lines = []
+    in_supplementary = False
+    for line in answer_text.splitlines():
+        if _supp_start_re.match(line):
+            in_supplementary = True
+        elif in_supplementary and _grounded_heading_re.match(line) and not _supp_start_re.match(line):
+            in_supplementary = False
+        if in_supplementary:
+            stripped_line = re.sub(r'\s*\[Citation \d+\]', '', line)
+            stripped_line = re.sub(r'[ \t]+([.,;:!?])', r'\1', stripped_line)
+            cleaned_lines.append(stripped_line)
+        else:
+            cleaned_lines.append(line)
+    answer_text = "\n".join(cleaned_lines)
+
+    verified_text = re.sub(r'[^.!?\n]*\[Citation \d+\][^.!?\n]*[.!?]?', _verify_sentence, answer_text)
+    return verified_text, {
+        "verified_claims": verified,
+        "reassigned_citations": reassigned,
+        "dropped_invalid_citations": dropped,
+    }
+
+
+def assess_context_depth(selected_candidates: list[dict]) -> str:
+    """
+    Classify retrieved chunks structurally as 'outline' (concise syllabus/index/topic list)
+    or 'detailed' (expository textbook, paper, manual, or report) without domain hardcoding.
+    """
+    if not selected_candidates:
+        return "detailed"
+    combined = "\n".join(c.get("doc", "") for c in selected_candidates[:6])
+    lines = [ln.strip() for ln in combined.splitlines() if ln.strip()]
+    if not lines:
+        return "detailed"
+
+    colon_or_list_lines = sum(1 for ln in lines if ":" in ln or ln.count(",") >= 3 or re.match(r'^(?:unit|module|week|chapter|part|list of)\b', ln, re.IGNORECASE))
+    sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+', combined) if len(s.strip()) > 20]
+    avg_sent_words = (sum(len(s.split()) for s in sentences) / len(sentences)) if sentences else 0.0
+    prose_sentences = sum(1 for s in sentences if len(s.split()) >= 12 and s.count(",") <= 3 and ":" not in s)
+
+    if (colon_or_list_lines / max(1, len(lines))) >= 0.45 and prose_sentences <= 3:
+        return "outline"
+    if len(sentences) <= 4 and avg_sent_words < 14:
+        return "outline"
+    return "detailed"
 
 
 def compute_keyword_score(query, text):
@@ -152,40 +446,17 @@ def compute_keyword_score(query, text):
     if not query_tokens:
         return 0.0
     text_lower = text.lower()
-    
-    ACRONYMS = {
-        "mlr": ["multiple", "linear", "regression"],
-        "slr": ["simple", "linear", "regression"],
-        "ols": ["ordinary", "least", "squares"],
-        "mse": ["mean", "squared", "error"],
-        "rmse": ["root", "mean", "squared", "error"],
-        "mae": ["mean", "absolute", "error"],
-        "rss": ["residual", "sum", "squares"],
-        "vif": ["variance", "inflation", "factor"],
-        "r2": ["r", "squared", "coefficient"],
-        "anova": ["analysis", "of", "variance"],
-        "pca": ["principal", "component", "analysis"],
-        "knn": ["k", "nearest", "neighbors"],
-        "svm": ["support", "vector", "machine"],
-        "gd": ["gradient", "descent"],
-        "sgd": ["stochastic", "gradient", "descent"],
-    }
 
+    # Dynamic, document-independent acronym matching from definitions present in the chunk
     expanded_query_tokens = set(query_tokens)
-    for acronym, full_forms in ACRONYMS.items():
-        if acronym in query_tokens:
-            expanded_query_tokens.update(full_forms)
-        if any(ff in query_tokens for ff in full_forms):
-            expanded_query_tokens.add(acronym)
+    for m1 in re.finditer(r'([A-Za-z][A-Za-z0-9\s\-]{3,50})\s*\(\s*([A-Z]{2,8})\s*\)', text):
+        full_phrase, acr = m1.group(1).lower(), m1.group(2).lower()
+        if acr in query_tokens:
+            expanded_query_tokens.update(w for w in re.findall(r'\b\w{3,}\b', full_phrase) if w not in stopwords)
+        elif any(w in query_tokens for w in re.findall(r'\b\w{4,}\b', full_phrase)):
+            expanded_query_tokens.add(acr)
 
-    expanded_text_lower = text_lower
-    for acronym, full_forms in ACRONYMS.items():
-        if acronym in text_lower:
-            expanded_text_lower += " " + " ".join(full_forms)
-        if any(ff in text_lower for ff in full_forms):
-            expanded_text_lower += " " + acronym
-
-    matches = sum(1 for token in expanded_query_tokens if token in expanded_text_lower)
+    matches = sum(1 for token in expanded_query_tokens if token in text_lower)
     return matches / len(expanded_query_tokens)
 
 
@@ -246,9 +517,16 @@ def extract_chapter_context(text, document_name):
         return f"{chapter_type} {val} ({document_name})"
     return Path(document_name).stem
 
-def get_mcq_chunks(q_num, document=None):
+def get_mcq_chunks(q_num, document=None, documents=None):
     """Retrieve all chunks matching a specific MCQ question number from ChromaDB."""
-    where = {"document": document} if document else None
+    where = None
+    if document:
+        where = {"document": document}
+    elif documents and isinstance(documents, list):
+        if len(documents) == 1:
+            where = {"document": documents[0]}
+        elif len(documents) > 1:
+            where = {"document": {"$in": documents}}
     try:
         db_res = collection.get(
             where=where,
@@ -330,11 +608,29 @@ def clean_rtl_notation(text):
     for lat, uni in replacements.items():
         text = text.replace(lat, uni)
         
-    # Remove $ delimiters around simple math expressions (e.g. $v$ -> v, $Av = λv$ -> Av = λv)
+    # Convert \text{...} (and backslash-stripped text{...}) first so nested \frac{\text{A}}{\text{B}} flattens cleanly
+    for _ in range(3):
+        text = re.sub(r'\\(?:text|mathrm|mathbf|mathit|textbf)\{([^{}]*)\}', r'\1', text)
+        text = re.sub(r'\b(?:text|mathrm|mathbf|mathit|textbf)\{([^{}]*)\}', r'\1', text)
+    for _ in range(4):
+        text = re.sub(r'\\frac\{([^{}]+)\}\{([^{}]+)\}', r'(\1) / (\2)', text)
+        text = re.sub(r'\bfrac\{([^{}]+)\}\{([^{}]+)\}', r'(\1) / (\2)', text)
+    text = re.sub(r'\\sqrt\{([^{}]+)\}', r'√(\1)', text)
+    text = text.replace(r'\%', '%').replace(r'\_', '_')
+    text = text.replace(r'\(', '').replace(r'\)', '').replace(r'\[', '').replace(r'\]', '')
+
+    # Remove $$...$$ and $...$ math delimiters (including multiline)
+    text = re.sub(r'\$\$([\s\S]+?)\$\$', r'\1', text)
     text = re.sub(r'\$([^$]+)\$', r'\1', text)
-    
-    # Strip residual double/single backslashes from unmatched LaTeX commands
+
+    # Strip residual backslashes from unmatched LaTeX commands
     text = re.sub(r'\\([a-zA-Z]+)', r'\1', text)
+
+    # Convert ASCII caret/underscore powers & subscripts (a^2, n^3, d_1) into clean Unicode (a², n³, d₁)
+    sup_map = {"0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹", "n": "ⁿ"}
+    sub_map = {"0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄", "5": "₅"}
+    text = re.sub(r'\^\{?([0-9n])\}?', lambda m: sup_map.get(m.group(1), m.group(0)), text)
+    text = re.sub(r'(?<=[A-Za-z])_\{?([0-5])\}?', lambda m: sub_map.get(m.group(1), m.group(0)), text)
     
     return text
 
@@ -552,6 +848,8 @@ def merge_adjacent_chunks(candidates):
                     current_merged["score"] = max(current_merged["score"], cand["score"])
                     current_merged["semantic_score"] = max(current_merged["semantic_score"], cand["semantic_score"])
                     current_merged["keyword_score"] = max(current_merged["keyword_score"], cand["keyword_score"])
+                    if "end_char" in cand["meta"]:
+                        current_merged["meta"]["end_char"] = cand["meta"]["end_char"]
                 else:
                     merged_candidates.append(current_merged)
                     current_merged = cand.copy()
@@ -564,40 +862,173 @@ def merge_adjacent_chunks(candidates):
     merged_candidates.sort(key=lambda x: x["score"], reverse=True)
     return merged_candidates
 
-def ask_question(session_id, question, document=None):
+ANALYSIS_MODES_CONFIG = {
+    "comprehensive": {
+        "label": "Comprehensive Comparison",
+        "queries": [
+            "main subject purpose scope key findings",
+            "methods approaches facts conclusions differences",
+        ],
+        "per_doc_limit": 5,
+        "instructions": """
+        ANALYSIS MODE: COMPREHENSIVE COMPARISON (DEFAULT)
+        Objective: Provide a balanced, evidence-based overall comparison of the selected documents.
+        - Explain the overall subject and purpose of each document.
+        - Compare important topics, facts, approaches, and findings (include a clean Markdown comparison table where appropriate, escaping `|` as `\\|`).
+        - Highlight the most important similarities, meaningful differences, and information unique to each document.
+        - Conclude with an evidence-based assessment grounded in `[Citation X]`.
+        - Adapt sections naturally to the content; do not generate empty sections or repeat findings.
+        """,
+    },
+    "similarities_differences": {
+        "label": "Similarities & Differences",
+        "queries": [
+            "shared topics concepts common information",
+            "differences explanations methods facts conclusions unique",
+        ],
+        "per_doc_limit": 5,
+        "instructions": """
+        ANALYSIS MODE: SIMILARITIES & DIFFERENCES
+        Objective: Focus exclusively on what is shared, what differs meaningfully, and what is unique to each document.
+        - Clearly distinguish: (1) Shared Topics & Common Information, (2) Meaningful Differences in explanations, methods, facts, or conclusions (ignore superficial wording differences), and (3) Information Unique to Individual Documents.
+        - Use a structured comparison table only where it clarifies side-by-side contrasts.
+        - Do NOT generate a generic full-document summary unless strictly needed for context.
+        - Cite every claim accurately with `[Citation X]`.
+        """,
+    },
+    "contradictions": {
+        "label": "Contradiction Analysis",
+        "queries": [
+            "dates numbers values definitions conditions rules",
+            "claims conclusions policies requirements statements",
+        ],
+        "per_doc_limit": 6,
+        "instructions": """
+        ANALYSIS MODE: CONTRADICTION ANALYSIS
+        Objective: Detect conflicting, inconsistent, or incompatible claims across the selected documents.
+        - Compare dates, numerical values, definitions, conditions, policies, and conclusions across documents.
+        - Present each detected conflict with exact supporting evidence from each document (`[Citation X]`), explain why the statements conflict, and distinguish genuine contradictions from differences caused by scope, context, time, or terminology.
+        - List any unresolved inconsistencies.
+        - CRITICAL: Missing information in one document is NOT a contradiction. If no genuine contradictions exist in the retrieved evidence, state that clearly rather than inventing conflicts.
+        """,
+    },
+    "research_deep": {
+        "label": "Research & Deep Analysis",
+        "queries": [
+            "arguments methodology findings evidence conclusions",
+            "themes relationships supporting opposing limitations implications",
+        ],
+        "per_doc_limit": 6,
+        "instructions": """
+        ANALYSIS MODE: RESEARCH & DEEP ANALYSIS
+        Objective: Produce a detailed analytical report connecting evidence across sections and documents (NOT a basic comparison table).
+        - Connect related concepts, arguments, methodologies, and findings across documents.
+        - Identify recurring themes, relationships, supporting vs. opposing evidence, and information gaps.
+        - Derive meaningful insights from the combined evidence. Clearly label any analytical implication or inference as inference rather than an explicit document fact.
+        - Ground every document-derived statement with `[Citation X]`.
+        """,
+    },
+    "version_comparison": {
+        "label": "Version Comparison",
+        "queries": [
+            "updated revised changed dates values requirements definitions",
+            "new added removed deprecated sections conditions rules",
+        ],
+        "per_doc_limit": 6,
+        "instructions": """
+        ANALYSIS MODE: VERSION COMPARISON
+        Objective: Compare documents as earlier vs. updated versions of material, focusing on substantive changes.
+        - Identify Newly Added information, Deleted/Removed information, and Modified statements, dates, values, conditions, definitions, or requirements.
+        - Explain the practical significance of important changes while ignoring trivial formatting or wording edits.
+        - CRITICAL: If the selected documents cover unrelated subjects and do not appear to be versions of the same material, clearly state this limitation rather than forcing a synthetic version diff.
+        - Cite each version's evidence independently with `[Citation X]`.
+        """,
+    },
+}
+
+
+def _prepare_rag_context(session_id, question, document=None, documents=None, analysis_mode=None, collection_id=None):
     """
-    Process a user's question using Retrieval-Augmented Generation (RAG).
+    Shared retrieval, reranking, triage, and prompt construction for sync & streaming RAG.
+    Returns either {"early_response": dict} or a context dict ready for Gemini generation.
     """
     start_time = time.time()
     question = question.strip()
 
     fallback_answer = (
-        "This topic was not found in the uploaded documents.\n\n"
-        "To ensure factual accuracy, I only answer using information contained in the uploaded PDFs.\n\n"
-        "Upload a document containing this topic if you would like me to answer it."
+        "I couldn't find relevant information about this topic in your uploaded documents.\n\n"
+        "Try:\n"
+        "• Uploading a related document\n"
+        "• Rephrasing your question\n"
+        "• Selecting additional documents"
     )
 
     if not question:
         return {
-            "success": False,
-            "answer": "Please enter a question.",
-            "sources": [],
-            "confidence": 0,
-            "debug": None
+            "early_response": {
+                "success": False,
+                "answer": "Please enter a question.",
+                "sources": [],
+                "confidence": 0,
+                "debug": None,
+            }
         }
 
     if len(question) < 3:
         return {
-            "success": False,
-            "answer": "Please enter a more meaningful question.",
-            "sources": [],
-            "confidence": 0,
-            "debug": None
+            "early_response": {
+                "success": False,
+                "answer": "Please enter a more meaningful question.",
+                "sources": [],
+                "confidence": 0,
+                "debug": None,
+            }
         }
 
     try:
+        # Enforce strict collection-scoped retrieval when collection_id is provided
+        if collection_id:
+            if not collection_exists(collection_id):
+                return {
+                    "early_response": {
+                        "success": False,
+                        "answer": "The selected collection could not be found.",
+                        "sources": [],
+                        "confidence": 0,
+                        "debug": None,
+                    }
+                }
+            col_docs = get_collection_documents(collection_id)
+            register_collection_session(session_id, collection_id, title=question[:80])
+            if not col_docs:
+                return {
+                    "early_response": {
+                        "success": True,
+                        "answer": "This collection currently has no documents. Add existing documents or upload new files to this collection to ask AI questions.",
+                        "sources": [],
+                        "confidence": 0,
+                        "debug": None,
+                    }
+                }
+            if document and document in col_docs:
+                documents = [document]
+            else:
+                document = col_docs[0] if len(col_docs) == 1 else None
+                if documents and isinstance(documents, list):
+                    filtered = [d for d in documents if d in col_docs]
+                    documents = filtered if filtered else col_docs
+                else:
+                    documents = col_docs
+
         history = get_history(session_id)
         retrieval_mem = get_retrieval_memory(session_id)
+        
+        # Immediately record User prompt in SQLite database
+        title = question if len(history) == 0 else None
+        add_message(session_id, "User", question, title)
+        
+        t_history = time.time()
+        safe_print(f"  [PROFILE] History + memory load: {round((t_history - start_time)*1000)}ms")
         
         topic_before = "None"
         for message in reversed(history):
@@ -617,9 +1048,11 @@ def ask_question(session_id, question, document=None):
         except Exception:
             documents_list = []
 
-        # 1. Intent Triage and Query Rewriting via Gemini
-        triage = triage_user_query(history, question, documents_list)
+        # 1. Fast Rule-Based Intent Triage (runs in <1ms, no LLM call)
+        triage = fast_triage(history, question, documents_list)
         intent = triage.get("intent", "New Topic")
+        t_triage = time.time()
+        safe_print(f"  [PROFILE] Fast triage: {round((t_triage - t_history)*1000)}ms | Intent: {intent}")
         
         # If the user switches topic, clear previous context
         if intent == "New Topic":
@@ -638,7 +1071,10 @@ def ask_question(session_id, question, document=None):
         reason_topic_switch = triage.get("reason_for_topic_switch", "None")
         reason_doc_selection = triage.get("reason_for_document_selection", "None")
 
-        comparison_docs = identify_mentioned_documents(question, documents_list)
+        if documents and isinstance(documents, list) and len(documents) >= 2:
+            comparison_docs = list(dict.fromkeys(documents))
+        else:
+            comparison_docs = identify_mentioned_documents(question, documents_list)
         
         # Restore comparison context in case of follow-ups
         if not comparison_docs and intent == "Follow-up" and len(retrieval_mem.get("compared_documents", [])) >= 2:
@@ -661,8 +1097,13 @@ def ask_question(session_id, question, document=None):
             if any(word in low_question for word in trigger_words):
                 is_example_request = True
 
-        # 2. MCQ Specific Question Number Search
-        q_num_match = re.search(r'\b(?:question|qn|q\.?|no\.?|number)\s*(?:no\.?\s*)?(\d+)\b', question, re.IGNORECASE)
+        # 2. MCQ Specific Question Number Search (only for short question-number queries like "Q1" or "Explain question 3")
+        is_short_qn_query = len(question.split()) <= 6
+        q_num_match = (
+            re.search(r'\b(?:question|qn|q\.?|no\.?|number)\s*(?:no\.?\s*)?(\d+)\b', question, re.IGNORECASE)
+            if is_short_qn_query
+            else None
+        )
         if not q_num_match and re.match(r'^\s*(\d+)\s*$', question):
             q_num_match = re.match(r'^\s*(\d+)\s*$', question)
 
@@ -683,7 +1124,7 @@ def ask_question(session_id, question, document=None):
 
         if not q_num and active_mcq_num:
             temp_q_num = active_mcq_num
-            temp_matches = get_mcq_chunks(temp_q_num, document)
+            temp_matches = get_mcq_chunks(temp_q_num, document, documents)
             temp_groups = group_chunks_by_chapter(temp_matches)
             
             matched_key = None
@@ -698,14 +1139,12 @@ def ask_question(session_id, question, document=None):
                 q_num = temp_q_num
 
         if q_num and not is_resolving_ambiguity:
-            matching_chunks = get_mcq_chunks(q_num, document)
+            matching_chunks = get_mcq_chunks(q_num, document, documents)
             grouped_matches = group_chunks_by_chapter(matching_chunks)
             
             if len(grouped_matches) > 1:
                 chapters_list = "\n".join(f"- {ch}" for ch in grouped_matches.keys())
                 answer_text = f"I found multiple Question {q_num} entries.\nWhich chapter do you mean?\n\n{chapters_list}"
-                
-                add_message(session_id, "User", question, question if len(history) == 0 else None)
                 
                 latency_ms = round((time.time() - start_time) * 1000)
                 debug_payload = {
@@ -738,8 +1177,15 @@ def ask_question(session_id, question, document=None):
                 matched_key = list(grouped_matches.keys())[0]
                 matched_chapter_chunks = grouped_matches[matched_key]
 
-        # 3. Normalized Query for consistent retrieval across variants
+        # 3. Normalized Query + Follow-up Contextual Rewriting
         normalized_search_query = normalize_query(rewritten_query)
+        if intent == "Follow-up":
+            pronoun_refs = ("it", "this", "that", "its", "them", "they", "previous", "earlier", "above", "second", "first")
+            q_words = set(re.findall(r"\b[a-z]+\b", question.lower()))
+            prev_topic = retrieval_mem.get("topic") or topic_before
+            if prev_topic and prev_topic != "None" and q_words.intersection(pronoun_refs):
+                if prev_topic.lower() not in normalized_search_query:
+                    normalized_search_query = f"{prev_topic} {normalized_search_query}".strip()
 
         # 4. Dynamic Hybrid Retrieval and Reranking
         selected_candidates = []
@@ -789,33 +1235,74 @@ def ask_question(session_id, question, document=None):
                 if not clean_search_query:
                     clean_search_query = normalized_search_query
                     
-                # Retrieve from each document
+                # Retrieve from each document using mode-specific queries when analysis_mode is active
+                mode_cfg = ANALYSIS_MODES_CONFIG.get(analysis_mode) if analysis_mode else None
+                if mode_cfg:
+                    mode_queries = [f"{mq} {clean_search_query}".strip() for mq in mode_cfg["queries"]]
+                else:
+                    mode_queries = [clean_search_query]
+
                 for doc_name in comparison_docs:
-                    results = retrieve_chunks(
-                        question=clean_search_query,
-                        top_k=12,
-                        document=doc_name
-                    )
-                    
-                    raw_documents = results.get("documents", [[]])[0]
-                    raw_metadatas = results.get("metadatas", [[]])[0]
-                    raw_distances = results.get("distances", [[]])[0]
-                    
-                    for idx, doc_text in enumerate(raw_documents):
-                        meta = raw_metadatas[idx] if idx < len(raw_metadatas) else {}
-                        dist = raw_distances[idx] if idx < len(raw_distances) else 1.0
+                    doc_cand_count = 0
+                    for mq in mode_queries:
+                        results = retrieve_chunks(
+                            question=mq,
+                            top_k=5 if mode_cfg else 6,
+                            document=doc_name
+                        )
+                        raw_documents = results.get("documents", [[]])[0]
+                        raw_metadatas = results.get("metadatas", [[]])[0]
+                        raw_distances = results.get("distances", [[]])[0]
+
+                        for idx, doc_text in enumerate(raw_documents):
+                            meta = raw_metadatas[idx] if idx < len(raw_metadatas) else {}
+                            dist = raw_distances[idx] if idx < len(raw_distances) else 1.0
+                            page_num = meta.get("page", 1)
+                            chunk_num = meta.get("chunk", 1)
+                            unique_chunk_id = f"{doc_name}_page_{page_num}_chunk_{chunk_num}"
+                            if unique_chunk_id not in seen_ids:
+                                seen_ids.add(unique_chunk_id)
+                                doc_cand_count += 1
+                                all_candidates.append({
+                                    "doc": doc_text,
+                                    "meta": meta,
+                                    "distance": dist,
+                                    "id": unique_chunk_id,
+                                })
                         page_num = meta.get("page", 1)
                         chunk_num = meta.get("chunk", 1)
                         unique_chunk_id = f"{doc_name}_page_{page_num}_chunk_{chunk_num}"
                         
                         if unique_chunk_id not in seen_ids:
                             seen_ids.add(unique_chunk_id)
+                            doc_cand_count += 1
                             all_candidates.append({
                                 "doc": doc_text,
                                 "meta": meta,
                                 "distance": dist,
                                 "id": unique_chunk_id
                             })
+
+                    if doc_cand_count == 0:
+                        try:
+                            fallback_res = collection.get(where={"document": doc_name}, limit=5)
+                            fb_docs = fallback_res.get("documents", [])
+                            fb_metas = fallback_res.get("metadatas", [])
+                            for idx, doc_text in enumerate(fb_docs):
+                                meta = fb_metas[idx] if idx < len(fb_metas) else {"document": doc_name, "page": 1, "chunk": idx + 1}
+                                page_num = meta.get("page", 1)
+                                chunk_num = meta.get("chunk", idx + 1)
+                                unique_chunk_id = f"{doc_name}_page_{page_num}_chunk_{chunk_num}"
+                                if unique_chunk_id not in seen_ids:
+                                    seen_ids.add(unique_chunk_id)
+                                    all_candidates.append({
+                                        "doc": doc_text,
+                                        "meta": meta,
+                                        "distance": 0.4,
+                                        "id": unique_chunk_id
+                                    })
+                        except Exception:
+                            pass
             else:
                 # 3. Document Persistence Check: If previous turn had retrieved documents, search them first
                 used_persistence = False
@@ -864,105 +1351,82 @@ def ask_question(session_id, question, document=None):
                             used_persistence = True
                             
                 if not used_persistence:
-                    # First Pass: Semantic Search (Top 25)
-                    search_doc = document if document else None
-                    results = retrieve_chunks(
-                        question=normalized_search_query,
-                        top_k=25,
-                        document=search_doc
-                    )
-                    
-                    raw_documents = results.get("documents", [[]])[0]
-                    raw_metadatas = results.get("metadatas", [[]])[0]
-                    raw_distances = results.get("distances", [[]])[0]
-                    
                     seen_ids = set()
                     all_candidates = []
-                    
-                    for idx, doc in enumerate(raw_documents):
-                        meta = raw_metadatas[idx] if idx < len(raw_metadatas) else {}
-                        dist = raw_distances[idx] if idx < len(raw_distances) else 1.0
-                        doc_name = meta.get("document", "Unknown")
-                        page_num = meta.get("page", 1)
-                        chunk_num = meta.get("chunk", 1)
-                        unique_chunk_id = f"{doc_name}_page_{page_num}_chunk_{chunk_num}"
-                    
-                        seen_ids.add(unique_chunk_id)
-                        all_candidates.append({
-                            "doc": doc,
-                            "meta": meta,
-                            "distance": dist,
-                            "id": unique_chunk_id
-                        })
-                
-            # Second Pass: Keyword/Exact Term search
-            exact_terms = re.findall(r'"([^"]+)"', question)
-            if q_num:
-                exact_terms.append(f"question {q_num}")
-                exact_terms.append(q_num)
-            
-            if exact_terms:
-                if len(comparison_docs) >= 2:
-                    for comp_doc in comparison_docs:
-                        where_clause = {"document": comp_doc}
-                        for term in exact_terms:
-                            term_clean = term.strip()
-                            if len(term_clean) < 2:
-                                continue
-                            try:
-                                db_res = collection.get(
-                                    where=where_clause,
-                                    where_document={"$contains": term_clean},
-                                    include=["documents", "metadatas"]
-                                )
-                                k_docs = db_res.get("documents", [])
-                                k_metas = db_res.get("metadatas", [])
-                                for k_idx, k_doc in enumerate(k_docs):
-                                    k_meta = k_metas[k_idx] if k_idx < len(k_metas) else {}
-                                    k_doc_name = k_meta.get("document", "Unknown")
-                                    k_page_num = k_meta.get("page", 1)
-                                    k_chunk_num = k_meta.get("chunk", 1)
-                                    k_unique_id = f"{k_doc_name}_page_{k_page_num}_chunk_{k_chunk_num}"
-                                    if k_unique_id not in seen_ids:
-                                        seen_ids.add(k_unique_id)
-                                        all_candidates.append({
-                                            "doc": k_doc,
-                                            "meta": k_meta,
-                                            "distance": 0.5,
-                                            "id": k_unique_id
-                                        })
-                            except Exception:
-                                pass
-                else:
-                    where_clause = {"document": document} if document else None
-                    for term in exact_terms:
-                        term_clean = term.strip()
-                        if len(term_clean) < 2:
-                            continue
-                        try:
-                            db_res = collection.get(
-                                where=where_clause,
-                                where_document={"$contains": term_clean},
-                                include=["documents", "metadatas"]
+
+                    # When 2-4 documents are explicitly selected in Chat, retrieve per-doc so every selected doc is represented
+                    if not document and documents and isinstance(documents, list) and 2 <= len(documents) <= 4:
+                        for sel_doc in documents:
+                            results = retrieve_chunks(
+                                question=normalized_search_query,
+                                top_k=8,
+                                document=sel_doc
                             )
-                            k_docs = db_res.get("documents", [])
-                            k_metas = db_res.get("metadatas", [])
-                            for k_idx, k_doc in enumerate(k_docs):
-                                k_meta = k_metas[k_idx] if k_idx < len(k_metas) else {}
-                                k_doc_name = k_meta.get("document", "Unknown")
-                                k_page_num = k_meta.get("page", 1)
-                                k_chunk_num = k_meta.get("chunk", 1)
-                                k_unique_id = f"{k_doc_name}_page_{k_page_num}_chunk_{k_chunk_num}"
-                                if k_unique_id not in seen_ids:
-                                    seen_ids.add(k_unique_id)
+                            raw_documents = results.get("documents", [[]])[0]
+                            raw_metadatas = results.get("metadatas", [[]])[0]
+                            raw_distances = results.get("distances", [[]])[0]
+                            for idx, doc in enumerate(raw_documents):
+                                meta = raw_metadatas[idx] if idx < len(raw_metadatas) else {}
+                                dist = raw_distances[idx] if idx < len(raw_distances) else 1.0
+                                doc_name = meta.get("document", sel_doc)
+                                page_num = meta.get("page", 1)
+                                chunk_num = meta.get("chunk", 1)
+                                unique_chunk_id = f"{doc_name}_page_{page_num}_chunk_{chunk_num}"
+                                if unique_chunk_id not in seen_ids:
+                                    seen_ids.add(unique_chunk_id)
                                     all_candidates.append({
-                                        "doc": k_doc,
-                                        "meta": k_meta,
-                                        "distance": 0.5,
-                                        "id": k_unique_id
+                                        "doc": doc,
+                                        "meta": meta,
+                                        "distance": dist,
+                                        "id": unique_chunk_id
                                     })
-                        except Exception:
-                            pass
+                    else:
+                        # Adaptive Single-Hop vs. Multi-Hop Hybrid Retrieval
+                        search_doc = document if document else None
+                        retrieval_mode, sub_questions = classify_and_decompose_query(
+                            question, normalized_search_query, query_type, intent
+                        )
+                        if retrieval_mode in ("multi_hop", "analytical") and len(sub_questions) > 1:
+                            mh_res = retrieve_multihop(
+                                question=normalized_search_query,
+                                sub_questions=sub_questions,
+                                document=search_doc,
+                                documents=documents,
+                                config=DEFAULT_RAG_CONFIG,
+                            )
+                            raw_documents = mh_res.get("documents", [[]])[0]
+                            raw_metadatas = mh_res.get("metadatas", [[]])[0]
+                            raw_distances = mh_res.get("distances", [[]])[0]
+                        else:
+                            results = retrieve_chunks(
+                                question=normalized_search_query,
+                                top_k=10,
+                                document=search_doc,
+                                documents=documents
+                            )
+                            raw_documents = results.get("documents", [[]])[0]
+                            raw_metadatas = results.get("metadatas", [[]])[0]
+                            raw_distances = results.get("distances", [[]])[0]
+                        
+                        for idx, doc in enumerate(raw_documents):
+                            meta = raw_metadatas[idx] if idx < len(raw_metadatas) else {}
+                            dist = raw_distances[idx] if idx < len(raw_distances) else 1.0
+                            doc_name = meta.get("document", "Unknown")
+                            page_num = meta.get("page", 1)
+                            chunk_num = meta.get("chunk", 1)
+                            unique_chunk_id = f"{doc_name}_page_{page_num}_chunk_{chunk_num}"
+                        
+                            seen_ids.add(unique_chunk_id)
+                            all_candidates.append({
+                                "doc": doc,
+                                "meta": meta,
+                                "distance": dist,
+                                "id": unique_chunk_id
+                            })
+                
+            # Keyword scoring is handled by compute_keyword_score() in the hybrid scoring loop below.
+            # The previous "Second Pass: Keyword/Exact Term search" was removed because it performed
+            # N separate collection.get($contains) full-scans (~10s each), causing 100+ second delays.
                         
             # Dynamic weighting based on intent
             if query_type in ("mcq", "formula", "definition"):
@@ -993,30 +1457,45 @@ def ask_question(session_id, question, document=None):
                     topic_boost = 0.15
                     hybrid_score += topic_boost
                     
-                # Adaptive Context and Retrieval Memory Boosts
+                # Adaptive Context and Retrieval Memory Boosts (only for follow-up turns)
                 mem_doc_boost = 0.0
-                prev_docs = retrieval_mem.get("documents", [])
-                if prev_docs and meta_doc in prev_docs:
-                    mem_doc_boost = 0.20
-                    hybrid_score += mem_doc_boost
-                    
                 proximity_boost = 0.0
-                prev_page = retrieval_mem.get("page")
-                curr_page = meta.get("page")
-                if prev_page is not None and curr_page is not None:
-                    try:
-                        if abs(int(curr_page) - int(prev_page)) <= 1:
-                            proximity_boost = 0.15
-                            hybrid_score += proximity_boost
-                    except Exception:
-                        pass
-                        
                 chapter_boost = 0.0
-                prev_chapter = retrieval_mem.get("chapter")
-                curr_chapter = extract_chapter_context(doc, meta_doc)
-                if prev_chapter and curr_chapter and prev_chapter.lower() == curr_chapter.lower():
-                    chapter_boost = 0.10
-                    hybrid_score += chapter_boost
+                if intent == "Follow-up":
+                    prev_docs = retrieval_mem.get("documents", [])
+                    if prev_docs and meta_doc in prev_docs:
+                        mem_doc_boost = 0.20
+                        hybrid_score += mem_doc_boost
+                        
+                    prev_page = retrieval_mem.get("page")
+                    curr_page = meta.get("page")
+                    if prev_page is not None and curr_page is not None:
+                        try:
+                            if abs(int(curr_page) - int(prev_page)) <= 1:
+                                proximity_boost = 0.15
+                                hybrid_score += proximity_boost
+                        except Exception:
+                            pass
+                            
+                    prev_chapter = retrieval_mem.get("chapter")
+                    curr_chapter = extract_chapter_context(doc, meta_doc)
+                    if prev_chapter and curr_chapter and prev_chapter.lower() == curr_chapter.lower():
+                        chapter_boost = 0.10
+                        hybrid_score += chapter_boost
+
+                # Structure-aware reranker: boost chunks whose section heading aligns with query terms
+                low_doc = doc.lower()
+                low_q_rerank = question.lower()
+                sec_heading = str(meta.get("section_heading") or "").lower()
+                if sec_heading:
+                    sec_terms = set(re.findall(r'\b\w{3,}\b', sec_heading))
+                    q_terms_rr = set(re.findall(r'\b\w{3,}\b', low_q_rerank))
+                    if sec_terms & q_terms_rr:
+                        hybrid_score += 0.15
+                is_concept_q = any(p in low_q_rerank for p in ("what is", "what are", "define", "meaning", "explain"))
+                is_asking_for_qa = any(p in low_q_rerank for p in ("q1", "q2", "q3", "mcq", "quiz", "question"))
+                if is_concept_q and not is_asking_for_qa and re.search(r'(?m)^\s*q\d+[\.\):]', low_doc):
+                    hybrid_score -= 0.12
                     
                 cand["score"] = round(hybrid_score, 4)
                 cand["semantic_score"] = round(semantic_score, 4)
@@ -1042,20 +1521,138 @@ def ask_question(session_id, question, document=None):
             all_candidates.sort(key=candidate_sort_key)
             mmr_ranked = compute_mmr(all_candidates)
             
-            # Select target candidate size based on intent
-            target_size = 6 if query_type in ("summary", "notes", "explanation") else 4
-            top_ranked = mmr_ranked[:target_size]
+            if len(comparison_docs) >= 2:
+                # Balanced per-document selection so every compared document is represented
+                top_ranked = []
+                mode_cfg = ANALYSIS_MODES_CONFIG.get(analysis_mode) if analysis_mode else None
+                per_doc_limit = mode_cfg["per_doc_limit"] if mode_cfg else 4
+                for comp_doc in comparison_docs:
+                    doc_items = [c for c in mmr_ranked if c.get("meta", {}).get("document") == comp_doc]
+                    top_ranked.extend(doc_items[:per_doc_limit])
+                if not top_ranked:
+                    top_ranked = mmr_ranked[:6]
+                # If a specific off-topic subject was requested in Analyze & Compare and NO chunk has any keyword/semantic match, drop off-topic chunks
+                if top_ranked and analysis_mode:
+                    max_kw = max(c.get("keyword_score", 0.0) for c in top_ranked)
+                    max_sem = max(c.get("semantic_score", 0.0) for c in top_ranked)
+                    cmp_meta_words = {
+                        "compare", "document", "documents", "similarities", "similarity", "differences",
+                        "difference", "contradictions", "contradiction", "conflicting", "statements",
+                        "statement", "analysis", "analyze", "analyse", "version", "versions", "explain",
+                        "identify", "highlight", "unique", "each", "between", "these", "both", "major",
+                        "comprehensively", "research", "depth", "provide", "supporting", "citations",
+                        "citation", "information", "shared", "common", "additions", "deletions",
+                        "modifications", "unchanged", "focus", "methodologies", "findings",
+                        "limitations", "results", "relationships", "their", "them", "from", "with",
+                    }
+                    specific_terms = set(re.findall(r'[a-z0-9]{4,}', clean_search_query.lower())) - cmp_meta_words
+                    if specific_terms and max_kw == 0.0 and max_sem < 0.38:
+                        top_ranked = []
+            elif not document and documents and isinstance(documents, list) and 2 <= len(documents) <= 4:
+                top_ranked = []
+                for sel_doc in documents:
+                    doc_items = [c for c in mmr_ranked if c.get("meta", {}).get("document") == sel_doc]
+                    top_ranked.extend(doc_items[:3])
+                if not top_ranked:
+                    top_ranked = mmr_ranked[:6]
+            else:
+                # Select target candidate size based on intent
+                target_size = 6 if query_type in ("summary", "notes", "explanation") else 4
+                top_ranked = mmr_ranked[:target_size]
+                
+            # Post-rerank relevance filter & near-duplicate removal (skip for multi-doc comparison)
+            if len(comparison_docs) < 2 and top_ranked:
+                high_rel = [
+                    c for c in top_ranked
+                    if (c.get("keyword_score", 0.0) >= 0.05 or c.get("semantic_score", 0.0) >= 0.42)
+                    and c.get("score", 0.0) >= 0.28
+                ]
+                if high_rel:
+                    top_ranked = high_rel
+                elif query_type not in ("summary", "notes") and intent != "Document Task" and not is_conversational(question):
+                    # Drop weak off-topic chunks so Case C general knowledge doesn't fabricate document citations
+                    top_ranked = []
+                deduped = []
+                for c in top_ranked:
+                    c_words = set(re.findall(r'\w+', c.get("doc", "").lower()))
+                    is_dup = False
+                    if c_words:
+                        for kept in deduped:
+                            k_words = set(re.findall(r'\w+', kept.get("doc", "").lower()))
+                            if k_words and (len(c_words & k_words) / max(len(c_words), len(k_words))) > 0.75:
+                                is_dup = True
+                                break
+                    if not is_dup:
+                        deduped.append(c)
+                if deduped:
+                    top_ranked = deduped
             
             # Merge contiguous adjacent chunks on same page
             selected_candidates = merge_adjacent_chunks(top_ranked)
 
-        # Summary and Document Task Detection
+        # Summary, Multi-Category, and Practice-Question Task Detection
         low_q = question.lower()
         summary_keywords = {"summarize", "summary", "overview", "synopsis", "key takeaways", "outline", "notes", "brief"}
-        is_summary_request = query_type in ("summary", "notes") or intent == "Document Task" or any(w in low_q for w in summary_keywords)
+        is_multi_category_request = any(
+            p in low_q for p in (
+                "each type", "each different type", "each category", "every concept",
+                "every different concept", "all concepts", "all types", "each topic",
+                "all categories", "different types", "all the concepts", "from each"
+            )
+        )
+        is_practice_request = any(
+            p in low_q for p in (
+                "practice question", "practice questions", "more question", "more practice",
+                "remaining question", "new question", "questions from", "questions of each",
+                "question of each", "example from each", "examples from each", "exercises",
+                "only questions", "actually present in"
+            )
+        )
+        is_exhaustive_request = (
+            any(p in low_q for p in ("all formula", "all the formula", "every formula", "all units", "entire document", "complete formula", "explain all"))
+            or is_multi_category_request
+            or is_practice_request
+        )
+        is_summary_request = query_type in ("summary", "notes") or intent == "Document Task" or is_exhaustive_request or any(w in low_q for w in summary_keywords)
+
+        # For exhaustive / multi-category / practice-question requests, gather chunks across ALL pages of the selected document(s)
+        if is_exhaustive_request and (document or (documents and len(documents) >= 1)):
+            target_list = [document] if document else list(documents)
+            exhaustive_cands = []
+            for t_doc in target_list[:2]:
+                try:
+                    db_res = collection.get(where={"document": t_doc}, limit=120)
+                    doc_texts = db_res.get("documents", [])
+                    doc_metas = db_res.get("metadatas", [])
+                    paired = list(zip(doc_texts, doc_metas))
+                    paired.sort(key=lambda pair: (int(pair[1].get("page", 1) or 1), int(pair[1].get("chunk", 1) or 1)))
+                    for idx, (text, meta) in enumerate(paired):
+                        has_q_signal = bool(
+                            "?" in text
+                            or re.search(r'(?im)(?:^|\n)\s*(?:q\.?\s*\d+|question\s+\d+|example|exercise|directions|\(a\)|ans\.)', text)
+                        )
+                        base_score = 0.95 if (is_practice_request and not is_multi_category_request and has_q_signal) else 0.90
+                        exhaustive_cands.append({
+                            "doc": text,
+                            "meta": meta or {"document": t_doc, "page": 1, "chunk": idx + 1},
+                            "score": base_score,
+                            "semantic_score": base_score,
+                            "keyword_score": base_score,
+                            "doc_boost": 0.25,
+                            "topic_boost": 0.0,
+                            "mmr_score": base_score,
+                            "id": f"{t_doc}_page_{meta.get('page', 1)}_chunk_{meta.get('chunk', idx + 1)}",
+                        })
+                except Exception:
+                    pass
+            if exhaustive_cands:
+                if is_practice_request and not is_multi_category_request:
+                    # Put question-bearing pages first while preserving page order within groups
+                    exhaustive_cands.sort(key=lambda c: (-c["score"], int(c["meta"].get("page", 1) or 1)))
+                selected_candidates = merge_adjacent_chunks(exhaustive_cands)[:30]
         
         # If user asks to summarize a specific document or active document, ensure we fetch candidate chunks directly
-        if is_summary_request or document:
+        if is_summary_request and len(comparison_docs) < 2:
             target_doc = document
             if not target_doc:
                 matched = identify_mentioned_documents(question, documents_list)
@@ -1087,23 +1684,19 @@ def ask_question(session_id, question, document=None):
                 except Exception:
                     pass
 
-        # Early out-of-scope validation
-        out_of_scope = False
-        is_conv = is_conversational(question)
-        max_final_score = max([x["score"] for x in selected_candidates]) if selected_candidates else 0.0
+        # Early out-of-scope validation: ONLY true if ZERO candidates retrieved from ChromaDB
+        t_retrieval = time.time()
+        safe_print(f"  [PROFILE] Embedding + Retrieval + Reranking: {round((t_retrieval - t_triage)*1000)}ms | Candidates: {len(selected_candidates)}")
+        if selected_candidates:
+            for i, sc in enumerate(selected_candidates[:5]):
+                safe_print(f"    Chunk {i+1}: {sc.get('id','?')} | Score: {sc.get('score',0):.4f} | Doc: {sc['meta'].get('document','?')} | Page: {sc['meta'].get('page','?')}")
         
-        if not is_conv and max_final_score < 0.25 and not is_example_request:
-            out_of_scope = True
-            
-        if len(comparison_docs) >= 2 or is_summary_request or document:
-            if selected_candidates:
-                out_of_scope = False
+        out_of_scope = False
+        if not selected_candidates and len(comparison_docs) < 2:
+            # Allow Case C / Case D handling in generation (general knowledge with explicit disclosure, or honest limitation)
+            out_of_scope = False
 
-            
         if out_of_scope:
-            title = question if len(history) == 0 else None
-            add_message(session_id, "User", question, title)
-            
             latency_ms = round((time.time() - start_time) * 1000)
             debug_payload = {
                 "intent": intent,
@@ -1133,13 +1726,19 @@ def ask_question(session_id, question, document=None):
                 "debug": debug_payload
             }
 
-        # 5. Build prompt context and citations
+        # 5. Build prompt context within configured character budget
+        context_budget = 26000 if is_exhaustive_request else DEFAULT_RAG_CONFIG.max_context_chars
         context_parts = []
+        used_chars = 0
         for idx, item in enumerate(selected_candidates):
             doc_name = item["meta"].get("document", "Unknown Document")
             page_num = item["meta"].get("page", "Unknown Page")
             snippet = item["doc"]
-            context_parts.append(f"=== [Chunk {idx + 1}] (Source: {doc_name}, Page {page_num}) ===\n{snippet}")
+            part = f"=== [Chunk {idx + 1}] (Source: {doc_name}, Page {page_num}) ===\n{snippet}"
+            if used_chars + len(part) > context_budget and context_parts:
+                break
+            context_parts.append(part)
+            used_chars += len(part)
             
         context = "\n\n".join(context_parts)
         
@@ -1149,11 +1748,17 @@ def ask_question(session_id, question, document=None):
             confidence = min(100, max(0, round(avg_score * 100)))
 
         conversation = ""
-        for message in history[-6:]:
+        recent_history = history[-8:] if intent == "Follow-up" else history[-6:]
+        max_assistant_chars = 600 if intent == "Follow-up" else 350
+        for message in recent_history:
             content = message['content']
             if "||CITATIONS||" in content:
                 content = content.split("||CITATIONS||")[0]
+            if message.get('role', '').lower() == 'assistant' and len(content) > max_assistant_chars:
+                content = content[:max_assistant_chars].rstrip() + "..."
             conversation += f"{message['role']}: {content}\n"
+        if not conversation.strip():
+            conversation = "(Start of conversation)"
 
         # Diagram mode detection
         diagram_keywords = {"graph", "figure", "flowchart", "architecture", "image", "table", "diagram"}
@@ -1188,136 +1793,412 @@ def ask_question(session_id, question, document=None):
             analogy_instructions = """
             SIMPLE EXPLANATION & ANALOGY MODE ACTIVE:
             1. First, provide a clear, grounded explanation of the concept based ONLY on the retrieved document chunks.
-            2. Then, provide a creative, easy-to-understand analogy or example from everyday life to simplify the concept.
-            3. You MUST clearly separate the analogy from the grounded facts by using the exact heading:
-               🤖 Simple Analogy (Generated by AI)
-               (Not from the uploaded document)
-               [Insert analogy here]
-            4. Never mix or blend the analogy text with the grounded citation-backed explanation. Keep them strictly separate.
+            2. Then, if genuinely helpful, provide a concise everyday example or analogy to clarify the concept.
+            3. You MUST clearly separate any AI-generated example from the grounded document facts using the heading:
+               **Illustrative Example (AI-generated, not from uploaded document):**
+               [Insert concise example here]
+            4. Never mix AI-generated examples with grounded citation-backed facts, and NEVER use emojis.
+            """
+
+        exhaustive_instructions = ""
+        if is_exhaustive_request:
+            exhaustive_instructions = """
+            COMPREHENSIVE / EXPLAIN-ALL MODE ACTIVE:
+            You MUST cover EVERY unit, section, and formula present in the retrieved context chunks from start to finish — do NOT stop halfway or skip later units/pages.
+            Organize clearly by Unit and Sub-topic (NO emojis), explain when/how to use each formula concisely, use clean Unicode math (a², a³, d₁, πr², √), and cite each section with [Citation X].
+            """
+
+        analysis_mode_instructions = ""
+        if analysis_mode and analysis_mode in ANALYSIS_MODES_CONFIG:
+            analysis_mode_instructions = ANALYSIS_MODES_CONFIG[analysis_mode]["instructions"]
+            if not selected_candidates:
+                analysis_mode_instructions += """
+                CRITICAL: No relevant evidence was found in the selected documents for the requested comparison topic.
+                State clearly that the selected documents do not contain sufficient information about this topic, and do NOT invent comparisons or citations.
+                """
+
+        practice_instructions = ""
+        if is_multi_category_request or is_practice_request:
+            only_from_pdf = any(p in low_q for p in ("actually present in", "only from", "only questions", "present in the pdf", "from the pdf only", "verbatim"))
+            new_gen_requested = any(p in low_q for p in ("new question", "new questions", "generate", "create", "based on the concepts"))
+            solve_requested = any(p in low_q for p in ("solve", "with solution", "with answers", "step by step", "step-by-step"))
+            avoid_repeat = any(p in low_q for p in ("more", "remaining", "without repeating", "different", "another", "next"))
+
+            prev_questions_list = []
+            if avoid_repeat and history:
+                for msg in history:
+                    if msg.get("role", "").lower() == "assistant":
+                        txt = msg.get("content", "").split("||CITATIONS||")[0]
+                        for line in txt.splitlines():
+                            s_line = line.strip()
+                            if len(s_line) >= 18 and ("?" in s_line or re.match(r'^(?:\d+[\.\)]|Q\d+)', s_line, re.IGNORECASE)):
+                                prev_questions_list.append(s_line[:180])
+            prev_q_block = ""
+            if prev_questions_list:
+                prev_q_block = (
+                    "\n            PREVIOUSLY PROVIDED QUESTIONS (DO NOT REPEAT ANY OF THESE):\n            - "
+                    + "\n            - ".join(prev_questions_list[:20])
+                )
+
+            source_policy = (
+                "STRICT PDF-ONLY MODE: Extract ONLY questions that actually appear in the retrieved document chunks. Do NOT invent or generate any new AI questions. If fewer questions exist than requested, state the exact number found honestly."
+                if only_from_pdf
+                else (
+                    "NEW PRACTICE QUESTION GENERATION MODE: Create the requested number of original practice questions based strictly on the document's concepts/formulas, and clearly label every generated question as `[AI-Generated Practice Question — Not from PDF]`."
+                    if new_gen_requested
+                    else "PREFER PDF-EXTRACTED QUESTIONS: Extract actual questions from the retrieved document chunks first, preserving original wording, numerical values, units, and MCQ options verbatim with `[Citation X]` and original page numbers. Only if the PDF lacks enough questions for a requested category, add clearly labeled `[AI-Generated Practice Question — Not from PDF]` questions."
+                )
+            )
+            solution_policy = (
+                "SOLUTIONS REQUESTED: Provide complete step-by-step calculations preserving exact original numerical values and units, and verify the final answer/MCQ option."
+                if solve_requested
+                else "INDEPENDENT PRACTICE: Do NOT reveal full step-by-step solutions unless the user asks for answers or solutions (you may omit solutions so the user can practise independently)."
+            )
+
+            practice_instructions = f"""
+            DOCUMENT-BASED LEARNING & PRACTICE QUESTION MODE ACTIVE:
+            1. Cover EVERY distinct concept, problem type, or category present across the retrieved document chunks — do NOT stop after only one category or one question.
+            2. Match the exact counts requested by the user (e.g., 1–2 questions per category, 5 new questions, or all remaining questions).
+            3. {source_policy}
+            4. {solution_policy}
+            5. Never alter numerical values, units, or MCQ options of extracted PDF questions, and attach `[Citation X]` with the exact PDF page for every extracted concept and question.
+            6. If no additional unprovided questions remain in the PDF, state that honestly and offer clearly labeled AI-generated practice questions.{prev_q_block}
             """
 
         # 6. Prompt Engineering
-        prompt = f"""
-        You are DocuMind-AI, an expert AI Grounding Tutor. Your absolute priority is accuracy, grounding, textbook-quality writing, and providing clean, compact, exam-oriented responses.
-        
-        Retrieved Context from Uploaded Documents:
-        {context}
-        
-        Conversation History:
-        {conversation}
-        
-        Student's Question:
-        {question}
-        
-        {diagram_instructions}
-        {analogy_instructions}
-        
-        STRICT GROUNDING INSTRUCTIONS:
-        1. Always answer from the retrieved context first. Never hallucinate or rely on outside knowledge when grounding is enabled.
-        2. If the topic, subject, or keywords of the question are completely absent from the retrieved chunks (i.e. the query is completely out-of-scope):
-           - You MUST output EXACTLY:
-             "This topic was not found in the uploaded documents.
-             
-             To ensure factual accuracy, I only answer using information contained in the uploaded PDFs.
-             
-             Upload a document containing this topic if you would like me to answer it."
-           - Do not output anything else.
-           - NOTE: Conversational greetings/general chat queries (like "hello", "hi", "how are you") are exceptions; answer them conversationally and keep it short.
-        3. For every fact you state that comes from a specific context chunk, append `[Citation X]` at the end of the sentence (where X is the 1-based index of the chunk, e.g. [Citation 1], [Citation 2]). If multiple chunks are referenced, list them all, e.g. [Citation 1][Citation 2]. Do not create your own citations or reference anything not in the context.
-        4. If a retrieved context chunk contains descriptions of diagrams, charts, flowcharts, or architecture, describe the components, flow, connections, and structure instead of repeating the neighboring text verbatim.
-        5. Write in an academic textbook prose style: use clear paragraphs, logical transitions, consistent terminology, and proper formatting. Avoid sounding robotic.
-           
-        ADAPTIVE LAYOUT TEMPLATES:
-        Choose the formatting structure matching the student's request:
-        
-        - [REQUESTS FOR EXAMPLES / ANALOGIES / SIMPLIFICATIONS / SCENARIOS]:
-          If the student asks for another example, analogy, simplification, or scenario of the active concept/topic:
-          1. You are explicitly authorized to generate this example/analogy/scenario using your general knowledge, rather than replying "This topic was not found...".
-          2. You MUST clearly label the generated content as:
-             🤖 AI Illustration
-             (Not from the uploaded document)
-             [analogy/illustration text]
-          3. Continue citing the original document/page for the underlying concept at the bottom: "Source: [Document Name] - Page [Page Number] (Concept)".
-          4. Keep the explanation concise and easy to understand. Do not mix AI-generated illustrations with grounded facts.
-          
-        - [SIMPLE QUESTIONS / DEFINITIONS] (e.g. "What is MLR?", "What is OLS?", "What is eigenvalue?", "Define deadlock"):
-          1. Provide a SIMPLE, CONCISE, and CRISP answer (1 paragraph of 2–3 sentences defining the concept, with key terms in **bold**).
-          2. Do NOT generate a long essay or huge wall of text.
-          3. Do NOT use structural headers (no `📘 Overview`, `🧠 Core Concept`, `⚙️ How it Works`, etc.) for simple "What is" questions.
-          4. At the bottom, append EXACTLY: "Source: [Document Name] - Page [Page Number]".
-          
-        - [COMPARISON / DIFFERENCES]:
-          Compare the terms using a clean markdown table. Include columns like Feature, Concept A, and Concept B. Highlight key differences in bold.
-          At the bottom, append: "Source: [Document Name] - Page [Page Number]".
-          Do NOT use structural headers unless detailed explanations are requested.
-          Include rows whenever relevant: Definition, Formula, Advantages, Disadvantages, Feature Selection, Use Cases, Real-world Example. Only include rows relevant to the topic.
-          CRITICAL: If any values inside the table cells contain absolute value bars or pipe symbols (e.g. '|beta|' or '|x|'), you MUST escape them as '\\|' (e.g., '\\|beta\\|') so they do not break the markdown table columns.
-          
-        - [SUMMARY REQUESTS]:
-          Return a concise list of bullet points highlighting key conditions, rules, or takeaways.
-          At the bottom, append: "Source: [Document Name] - Page [Page Number]".
-          Do NOT use structural headers unless detailed notes are requested.
-          
-        - [MCQ QUESTIONS]:
-          Return EXACTLY this format:
-          Correct Option: [Option letter, e.g. b]
-          Correct Answer: [Option content, e.g. R1 ← R2]
-          Short Explanation: [1-2 sentences maximum, explaining why the option is correct based on the context]
-          Source: [Document Name] - Page [Page Number]
-          Do NOT use structural headers.
-          
-        - ["EXPLAIN IN DETAIL" / "EXPLAIN DEEPLY" / "DETAILED NOTES" / "EXAM PREP" REQUESTS] (e.g. "Explain MLR in detail", "Explain deeply how OLS works", "Give detailed study notes"):
-          Provide a COMPREHENSIVE, IN-DEPTH, and DETAILED breakdown using the custom structured template:
-          
-          📘 Overview
-          [Brief high-level overview of the concept/topic]
-          
-          🧠 Core Concept
-          [Grounded academic definition and description of the core concept]
-          
-          ⚙️ How it Works
-          [Step-by-step mechanism or flow of operation]
-          
-          🛠️ Important Components & Formulas
-          [Breakdown of key structures, components, or mathematical formulas]
-          
-          📝 Detailed Explanation
-          [In-depth discussion, wrap code/syntax in backticks.]
-          
-          📌 Summary
-          - [Bullet points of key textbook takeaways]
-          
-          📚 Source
-          - [Document Name] (Page [Page Number])
-          
-          Note: Only include an illustration section (`🤖 AI Illustration` formatted as above) if it genuinely improves understanding.
+        has_doc_context = bool(selected_candidates and context.strip())
+        context_block = context if has_doc_context else "(No directly matching chunks were retrieved from the uploaded documents for this query.)"
 
+        context_depth = assess_context_depth(selected_candidates) if has_doc_context else "detailed"
+        depth_instructions = ""
+        if has_doc_context:
+            if context_depth == "outline":
+                depth_instructions = """
+        DOCUMENT DEPTH NOTICE (CONCISE OUTLINE / TOPIC LIST):
+        - The retrieved passages are concise outline/syllabus/reference entries rather than full explanations.
+        - State ONLY what the document explicitly lists or mentions, with `[Citation X]`.
+        - Do NOT claim or imply that internal implementation details, algorithms, architectures, or full explanations are documented in the source when the source only names the topic or gives a brief phrase.
+        - If explaining how a listed topic works is helpful, clearly separate it under a natural transition such as `**Additional explanation:**` or `For further understanding:` and NEVER attach `[Citation X]` to it.
+        """
+            else:
+                depth_instructions = """
+        DOCUMENT DEPTH NOTICE (DETAILED SOURCE):
+        - Preserve the document's actual specifications, methodology, results, formulas, and conclusions with `[Citation X]`.
+        - Do NOT attribute unstated implementation choices or external details to the source.
         """
 
-        response = client.models.generate_content(
-            model="gemini-3.1-flash-lite",
-            contents=prompt
-        )
-        
-        raw_answer = response.text.strip()
-        clean_answer = clean_rtl_notation(raw_answer)
-        
-        # 7. Citation Post-Processing & Validation
+        multihop_instructions = ""
+        try:
+            _mh_subs = sub_questions if 'sub_questions' in locals() and isinstance(sub_questions, list) else []
+        except Exception:
+            _mh_subs = []
+        if has_doc_context and len(_mh_subs) > 1:
+            sub_list = "\n".join(f"        - {sq}" for sq in _mh_subs[:4])
+            multihop_instructions = f"""
+        MULTI-HOP REASONING PLAN:
+        Address each sub-requirement below using evidence from the corresponding retrieved passages, connect the evidence logically, cite each supporting passage with `[Citation X]`, and distinguish direct document statements from your synthesized conclusion or supplementary knowledge:
+{sub_list}
+        """
+
+        prompt = f"""
+        You are DocuMind-AI, a knowledgeable, professional document-intelligence assistant.
+        Your goal is to understand what the user is actually asking and write a clear, accurate, well-reasoned response tailored specifically to that question.
+
+        Retrieved Context from Uploaded Documents:
+        {context_block}
+
+        Conversation History:
+        {conversation}
+
+        Student's Question:
+        {question}
+
+        {diagram_instructions}
+        {analogy_instructions}
+        {exhaustive_instructions}
+        {analysis_mode_instructions}
+        {practice_instructions}
+        {depth_instructions}
+        {multihop_instructions}
+
+        KNOWLEDGE & EVIDENCE BOUNDARY RULES (CASES A–D):
+        Distinguish three types of information naturally without labeling every single sentence:
+        1. **Explicit document evidence**: Information directly stated in the retrieved chunks → cite with `[Citation X]`.
+        2. **Reasonable inference**: Conclusions obtained by connecting multiple pieces of evidence from the document → present as synthesis/inference (e.g., "Based on these sections..."), not as a direct statement from the document, and cite the contributing chunks `[Citation X]`.
+        3. **Supplementary general knowledge**: Helpful conceptual or implementation details NOT present in the uploaded document → introduce naturally with wording such as `**Additional explanation:**` or `For further understanding:`, and **NEVER** attach `[Citation X]` to supplementary general-knowledge statements.
+
+        - **Prevent Unsupported Implementation Details**: If a document mentions a technology or technique (e.g., "re-ranking", "fine-tuning", "authentication") without specifying its internal algorithm or architecture, do NOT claim the document specifies those details.
+        - **Case A (Document covers the question)**: Prioritize uploaded document evidence. Synthesize naturally in your own words with `[Citation X]` at the end of supporting sentences/paragraphs.
+        - **Case B (Document has partial or outline-only information)**: Present what the document explicitly states first with `[Citation X]`, note briefly if the document does not elaborate further, and then provide any helpful supplementary explanation clearly separated without `[Citation X]`.
+        - **Case C (Document does not contain the answer)**: If reliable general knowledge can answer safely, state upfront that the uploaded documents do not cover this and provide the general-knowledge explanation without inventing citations.
+        - **Case D (Insufficient evidence in both)**: State the limitation clearly instead of guessing.
+        - **Strict Topic Focus**: Ignore any retrieved chunk that is off-topic or from an unrelated document that merely shares a keyword. Never mix unrelated sections into the answer.
+
+        ADAPTIVE TEACHING, STRUCTURE & FORMATTING RULES:
+        1. **TEACH LIKE A PATIENT, EFFECTIVE TUTOR (WHY BEFORE WHAT)**:
+           - Do NOT act like a textbook copier that dumps disconnected definitions and formulas.
+           - **Intuition & Reasoning First**: Whenever you explain a concept, formula, or rule, explain *what* it means in plain language, *why* it exists or works that way (the underlying logic), and *when* to apply it—before or alongside introducing formal notation.
+           - Explain every technical term and every formula variable in simple words when first used.
+           - Connect related concepts instead of treating them as isolated facts, and highlight common mistakes or points of confusion when genuinely helpful.
+        2. **NO FIXED TEMPLATE**: NEVER force a repetitive boilerplate structure such as "Overview & Definition -> How It Works -> Key Formulas -> Practical Application -> Summary". Adapt depth and structure to the user's request:
+           - **"What is X?" (Definition)**: Direct, clear definition in plain prose, brief intuition on why it matters, and an example only if helpful.
+           - **"Explain X" / "Teach me X" (Progressive Teaching)**: Move naturally from (a) plain-language meaning & why it is needed -> (b) intuitive real-world example -> (c) underlying mechanism & formula/variables -> (d) step-by-step worked example -> (e) how to recognize when to apply it vs. easily confused concepts.
+           - **"Explain in detail"**: Deeper coverage of mechanisms, formulas, worked examples, edge cases, and limitations.
+           - **"Explain simply"**: Accessible everyday language and clear intuition without omitting core technical accuracy.
+           - **"Revision notes" / "Key Topics" / "Flashcards" / "Quiz"**: Concise, high-yield structured points (for Flashcards: clear Question/Term -> Answer + brief intuitive *why*; for Quiz: clear questions + verified explanations).
+           - **Code Explanation**: Preserve the original code inside a fenced code block (e.g. ```python), explain its overall purpose first, then walk through it line-by-line, describe execution flow, and show expected output.
+           - **Formula-Based**: Explain the intuition/logic behind the formula first, display the complete formula cleanly in readable Unicode math (e.g., **x² + y² = z²**, **Δy / Δx** — NEVER raw LaTeX `$...$`, `\frac`, `\text`, or `^`/`_`), define every variable, explain when it applies, and demonstrate a worked numerical example.
+           - **Numerical & Problem-Solving**: Follow a clear sequence inline (`1. **Problem & Goal:** ...`, `2. **Given Values & Assumptions:** ...`, `3. **Concept & Why It Applies:** ...`, `4. **Step-by-Step Calculation:** ...`, `5. **Final Answer:** ...` with units, plus how to recognize similar problems). Explicitly state any boundary/batch assumptions when applicable.
+           - **Technical & Conceptual Accuracy**: Accurately distinguish closely related concepts (what they share, what differs, *why* the difference matters in practice, and how to choose between them in scenario questions).
+           - **Comparison / Differences (and Analyze & Compare)**: Identify what is being compared, use a clean Markdown table (escaping any `|` inside cells as `\|`) when structured comparison helps, explain *why* the differences matter, any contradictions or missing coverage, and practical selection criteria. Cite each source independently (`[Citation X]`).
+           - **Advantages & Disadvantages / Scenario / Process / Multi-Part**: Answer every requested part or step in order directly.
+        3. **Clean Professional Prose**:
+           - NEVER use emojis or decorative icons (no 📘, 🧠, ⚙️, 🛠️, 📝, 📌, 📚, 🤖, 💡).
+           - NEVER emit raw or malformed Markdown (always leave a space after `###`, e.g., `### Heading`, and keep `1. **Label:**` on the same line).
+           - Separate paragraphs, headings, lists, and code blocks with blank lines.
+           - Do NOT repeat the same explanation across sections, and do NOT append an unnecessary "Summary" or "Key Takeaway" footer when the answer is already complete.
+           - Use **bold** selectively for key terms, not excessively.
+        """
+
+        t_pre_gen = time.time()
+        safe_print(f"  [PROFILE] Prompt construction: {round((t_pre_gen - t_retrieval)*1000)}ms | Prompt length: {len(prompt)} chars")
+
+        return {
+            "session_id": session_id,
+            "question": question,
+            "document": document,
+            "documents": documents,
+            "selected_candidates": selected_candidates,
+            "comparison_docs": comparison_docs,
+            "intent": intent,
+            "query_type": query_type,
+            "topic_before": topic_before,
+            "active_topic": active_topic,
+            "active_subject": active_subject,
+            "rewritten_query": rewritten_query,
+            "reason_doc_selection": reason_doc_selection,
+            "reason_topic_switch": reason_topic_switch,
+            "retrieval_mem": retrieval_mem,
+            "prompt": prompt,
+            "start_time": start_time,
+            "t_pre_gen": t_pre_gen,
+        }
+
+    except Exception as err:
+        traceback.print_exc()
+        return {
+            "early_response": {
+                "success": False,
+                "answer": f"An error occurred while processing your question: {str(err)}",
+                "sources": [],
+                "confidence": 0,
+                "debug": None,
+            }
+        }
+
+
+def ask_question(session_id, question, document=None, documents=None, analysis_mode=None, collection_id=None):
+    """Process a user's question synchronously using the shared RAG pipeline."""
+    ctx = _prepare_rag_context(session_id, question, document=document, documents=documents, analysis_mode=analysis_mode, collection_id=collection_id)
+    if "early_response" in ctx:
+        return ctx["early_response"]
+
+    raw_answer = call_gemini_cascade(ctx["prompt"])
+    return _finalize_rag_answer(raw_answer=raw_answer, **ctx)
+
+
+def ask_question_stream(session_id, question, document=None, documents=None, request_id=None, analysis_mode=None, collection_id=None):
+    """
+    Generator yielding progressive SSE events tagged with request_id:
+      - {"type": "status", "request_id": ..., "message": "Thinking..."}
+      - {"type": "token", "request_id": ..., "text": "..."}
+      - {"type": "done", "request_id": ..., "answer": ..., "sources": [...], "confidence": ..., "response_time": ...}
+      - {"type": "error", "request_id": ..., "message": "..."}
+    """
+    yield {"type": "status", "request_id": request_id, "message": "Thinking..."}
+    ctx = _prepare_rag_context(session_id, question, document=document, documents=documents, analysis_mode=analysis_mode, collection_id=collection_id)
+
+    if "early_response" in ctx:
+        early = ctx["early_response"]
+        if early.get("answer"):
+            yield {"type": "token", "request_id": request_id, "text": early["answer"]}
+        yield {
+            "type": "done",
+            "request_id": request_id,
+            "answer": early.get("answer", ""),
+            "sources": early.get("sources", []),
+            "confidence": early.get("confidence", 0),
+            "response_time": "0.1 sec",
+        }
+        return
+
+    chunks: list[str] = []
+    stream_error: str | None = None
+    try:
+        for delta in call_gemini_cascade_stream(ctx["prompt"]):
+            chunks.append(delta)
+            yield {"type": "token", "request_id": request_id, "text": delta}
+    except Exception as err:
+        safe_print(f"DEBUG - ask_question_stream error: {err}")
+        stream_error = str(err)
+
+    if stream_error:
+        yield {
+            "type": "error",
+            "request_id": request_id,
+            "message": f"Response generation was interrupted: {stream_error}",
+        }
+        return
+
+    raw_answer = "".join(chunks).strip()
+    if not raw_answer:
+        yield {
+            "type": "error",
+            "request_id": request_id,
+            "message": "No response was generated by the model. Please retry.",
+        }
+        return
+
+    final_res = _finalize_rag_answer(raw_answer=raw_answer, **ctx)
+    elapsed = round(time.time() - ctx["start_time"], 3)
+    yield {
+        "type": "done",
+        "request_id": request_id,
+        "answer": final_res.get("answer", ""),
+        "sources": final_res.get("sources", []),
+        "confidence": final_res.get("confidence", 0),
+        "response_time": f"{elapsed} sec",
+    }
+
+
+def _finalize_rag_answer(
+    *,
+    session_id,
+    question,
+    document,
+    documents,
+    raw_answer,
+    selected_candidates,
+    comparison_docs,
+    intent,
+    query_type,
+    topic_before,
+    active_topic,
+    active_subject,
+    rewritten_query,
+    reason_doc_selection,
+    reason_topic_switch,
+    retrieval_mem,
+    prompt,
+    start_time,
+    t_pre_gen,
+):
+    """Shared citation post-processing, memory persistence, and DB save for sync & streaming RAG."""
+    t_post_gen = time.time()
+    safe_print(f"  [PROFILE] Gemini generation: {round((t_post_gen - t_pre_gen)*1000)}ms | Answer: {'OK' if raw_answer else 'FAILED (all models)'}")
+
+    if not raw_answer:
+        if selected_candidates:
+            parts = []
+            for i, cand in enumerate(selected_candidates[:3]):
+                meta = cand.get("meta", {})
+                doc_name = meta.get("document", "Uploaded Document")
+                page = meta.get("page", 1)
+                snippet = cand.get("doc", "").strip()
+                parts.append(f"**From {doc_name} (Page {page}):**\n\n{snippet}\n\n[Citation {i+1}]")
+            raw_answer = "\n\n---\n\n".join(parts)
+            safe_print(f"  [PROFILE] Used cached retrieval fallback ({len(selected_candidates)} chunks)")
+        else:
+            raw_answer = "I couldn't find relevant information in your uploaded documents."
+
+    clean_answer = clean_rtl_notation(raw_answer)
+
+    # Strip decorative emojis, normalize heading spacing & inline numbered labels, and collapse duplicate paragraphs
+    clean_answer = re.sub(r'[📘🧠⚙️🛠️📝📌📚🤖🔍✨💡🎯🚀✅]+', '', clean_answer)
+    clean_answer = re.sub(r'(?m)^([ \t]*#+)([^\s#])', r'\1 \2', clean_answer)
+    clean_answer = re.sub(r'(?m)^([ \t]*#+)[ \t]+', r'\1 ', clean_answer)
+    clean_answer = re.sub(r'(?m)^(\d+\.)\s*\n+\s*(\*\*[^\n]+)', r'\1 \2', clean_answer)
+    raw_paras = clean_answer.split("\n\n")
+    deduped_paras = []
+    prev_norm = None
+    for p in raw_paras:
+        norm = re.sub(r'\s+', ' ', p.strip()).lower()
+        if norm and norm == prev_norm:
+            continue
+        deduped_paras.append(p)
+        if norm:
+            prev_norm = norm
+    clean_answer = "\n\n".join(deduped_paras).strip()
+
+    confidence = 100
+    if selected_candidates:
+        avg_score = sum(x["score"] for x in selected_candidates) / len(selected_candidates)
+        confidence = min(100, max(0, round(avg_score * 100)))
+
+    formatted_sources = []
+    new_citation_map = {}
+
+    citation_verification = {"verified_claims": 0, "reassigned_citations": 0, "dropped_invalid_citations": 0}
+    clean_answer = normalize_citation_tags(clean_answer)
+    if not selected_candidates:
+        # Preserve Case C/D general-knowledge or limitation answer if Gemini generated one; strip any stray citation tags
+        clean_answer = re.sub(r'\[(?:Citations?\s+)?\d+(?:\s*,\s*(?:Citations?\s*)?\d+)*\]', '', clean_answer, flags=re.IGNORECASE)
+        clean_answer = re.sub(r'[ \t]+([.,;:!?])', r'\1', clean_answer).strip()
+        if not clean_answer:
+            clean_answer = (
+                "I couldn't find relevant information in your uploaded documents.\n\n"
+                "Try:\n"
+                "• Uploading another document\n"
+                "• Selecting more documents\n"
+                "• Rephrasing your question."
+            )
+        confidence = 0
+    else:
+        clean_answer, citation_verification = verify_claims_and_citations(clean_answer, selected_candidates)
         cited_indices_str = re.findall(r'\[Citation (\d+)\]', clean_answer)
         cited_indices = sorted(list(set(int(x) for x in cited_indices_str)))
-        
-        if not cited_indices and selected_candidates:
+
+        is_absence_disclosure = any(
+            p in clean_answer.lower()
+            for p in ("does not contain", "do not contain", "no information", "not mentioned", "not provided", "not specified", "not available in the")
+        )
+        if not cited_indices and not is_absence_disclosure:
             for idx, item in enumerate(selected_candidates):
                 words = set(re.findall(r'\b\w{4,}\b', item["doc"].lower()))
                 answer_words = set(re.findall(r'\b\w{4,}\b', clean_answer.lower()))
                 if len(words.intersection(answer_words)) >= 3:
                     cited_indices.append(idx + 1)
-            if not cited_indices:
-                cited_indices.append(1)
-                
-        formatted_sources = []
-        new_citation_map = {}
-        
+
+        if not cited_indices and not is_absence_disclosure:
+            cited_indices = list(range(1, len(selected_candidates) + 1))
+
+        # Capture answer sentences that cite each original chunk index BEFORE replacing [Citation X]
+        cited_sentences_by_old_idx: dict[int, list[str]] = {}
+        for ans_sent in re.split(r'(?<=[.!?])\s+|\n+', clean_answer):
+            for c_match in re.findall(r'\[Citation (\d+)\]', ans_sent):
+                c_i = int(c_match)
+                cited_sentences_by_old_idx.setdefault(c_i, []).append(
+                    re.sub(r'\[Citation \d+\]', '', ans_sent)
+                )
+
+        _snippet_stopwords = {
+            "what", "where", "when", "which", "who", "whom", "whose", "why", "how",
+            "the", "and", "for", "with", "that", "this", "from", "into", "about",
+            "are", "was", "were", "been", "have", "has", "had", "does", "did", "can",
+            "could", "would", "should", "will", "there", "their", "they", "them",
+            "tell", "explain", "describe", "give", "list", "show", "find", "unit",
+            "topic", "page", "section", "document", "please",
+            "is", "in", "on", "at", "to", "of", "or", "an", "as", "by", "it", "do",
+            "be", "we", "he", "my", "no", "so", "up", "if", "am", "me", "us",
+        }
+        raw_q_tokens = re.findall(r'\b[a-zA-Z0-9]{2,}\b', question)
+        distinctive_q_terms = {
+            w.lower() for w in raw_q_tokens
+            if w.lower() not in _snippet_stopwords and (len(w) >= 3 or w.isupper() or w.isdigit())
+        }
+        if not distinctive_q_terms:
+            distinctive_q_terms = {w.lower() for w in raw_q_tokens if len(w) >= 3}
+
         for new_idx, old_idx in enumerate(cited_indices, start=1):
             if old_idx <= len(selected_candidates):
                 item = selected_candidates[old_idx - 1]
@@ -1325,108 +2206,153 @@ def ask_question(session_id, question, document=None):
                 doc_name = meta.get("document", "Unknown Document")
                 page_num = meta.get("page", "Unknown Page")
                 snippet = item["doc"]
-                
-                score_val = item.get("score", 0.8)
-                similarity_pct = min(100, max(40, round(score_val * 100)))
-                confidence_pct = min(100, max(40, round(item.get("semantic_score", score_val) * 100)))
-                
-                # Evidence strength categorization instead of raw confidence percentage
-                evidence_strength = classify_evidence_strength(similarity_pct)
-                
-                chunk_id = item.get("id") or f"{doc_name}_page_{page_num}_chunk_{meta.get('chunk', 1)}"
-                preview_html = extract_preview_with_highlights(snippet, normalized_search_query)
-                
+
+                chunk_words_lower = set(re.findall(r'\b[a-zA-Z0-9]{2,}\b', snippet.lower()))
+                q_cov = (
+                    len(distinctive_q_terms & chunk_words_lower) / len(distinctive_q_terms)
+                    if distinctive_q_terms else 0.0
+                )
+                score_val = float(item.get("score", 0.8))
+                sem_val = float(item.get("semantic_score", score_val))
+                kw_val = float(item.get("keyword_score", 0.0))
+                combined_conf = max(
+                    score_val,
+                    0.55 * sem_val + 0.45 * kw_val,
+                    (0.55 + 0.35 * q_cov) if q_cov >= 0.5 else 0.0,
+                )
+                similarity_pct = min(99, max(40, round(max(score_val, combined_conf) * 100)))
+                confidence_pct = min(99, max(40, round(combined_conf * 100)))
+
+                doc_id = meta.get("doc_id") or meta.get("document_id") or doc_name
+                section_h = meta.get("section_heading") or meta.get("chapter") or f"Section (Page {page_num})"
+                evidence_str = "High" if confidence_pct >= 75 else ("Medium" if confidence_pct >= 50 else "Low")
+                preview_html = extract_preview_with_highlights(snippet, question)
+
+                # Answer terms specifically linked to this citation index
+                cited_ans_text = " ".join(cited_sentences_by_old_idx.get(old_idx, []))
+                ans_terms = {
+                    w.lower() for w in re.findall(r'\b[a-zA-Z0-9]{3,}\b', cited_ans_text)
+                    if w.lower() not in _snippet_stopwords
+                }
+
+                best_snippet = snippet[:280]
+                sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+|\n+', snippet.strip()) if s.strip()]
+                if sentences and (distinctive_q_terms or ans_terms):
+                    best_idx = 0
+                    best_score = -1.0
+                    for s_idx, sent in enumerate(sentences):
+                        s_words = set(re.findall(r'\b[a-zA-Z0-9]{2,}\b', sent.lower()))
+                        q_hits = distinctive_q_terms & s_words
+                        a_hits = ans_terms & s_words
+                        # Weight exact distinctive query terms higher than generic answer overlap
+                        s_score = (len(q_hits) * 4.0) + (len(a_hits) * 1.2)
+                        if s_score > best_score:
+                            best_score = s_score
+                            best_idx = s_idx
+
+                    # Include a short preceding heading line (e.g. "Unit VI") if present
+                    chosen_parts = []
+                    if best_idx > 0 and len(sentences[best_idx - 1]) <= 65:
+                        chosen_parts.append(sentences[best_idx - 1])
+                    chosen_parts.append(sentences[best_idx])
+                    window_text = " ".join(chosen_parts).strip()
+                    if len(window_text) < 120 and best_idx + 1 < len(sentences):
+                        next_words = set(re.findall(r'\b[a-zA-Z0-9]{2,}\b', sentences[best_idx + 1].lower()))
+                        if (distinctive_q_terms & next_words) or (ans_terms & next_words):
+                            window_text = f"{window_text} {sentences[best_idx + 1]}".strip()
+                    if window_text:
+                        best_snippet = window_text[:300]
+
                 formatted_sources.append({
+                    "document_id": doc_id,
+                    "document_name": doc_name,
                     "document": doc_name,
+                    "page_number": page_num,
                     "page": page_num,
                     "chunk": meta.get("chunk", 1),
-                    "chunk_id": chunk_id,
+                    "section_heading": section_h,
+                    "matched_text": best_snippet,
+                    "chunk_text": snippet,
                     "content": snippet,
                     "preview": preview_html,
                     "confidence": confidence_pct,
                     "similarity": similarity_pct,
-                    "evidence_strength": evidence_strength,
-                    "rank": new_idx
+                    "evidence_strength": evidence_str,
+                    "start_offset": meta.get("start_char", 0),
+                    "end_offset": meta.get("end_char", len(snippet)),
+                    "rank": new_idx,
                 })
-                
                 new_citation_map[old_idx] = new_idx
 
-        # Replace [Citation X] with [Y] in the answer text
         for old_idx, new_idx in new_citation_map.items():
             clean_answer = clean_answer.replace(f"[Citation {old_idx}]", f" [{new_idx}]")
-            
         clean_answer = re.sub(r'\[Citation \d+\]', '', clean_answer)
-        
-        title = question if len(history) == 0 else None
-        add_message(session_id, "User", question, title)
+        clean_answer = re.sub(r'(\[\d+\])(?:\s*\1)+', r'\1', clean_answer)
+        clean_answer = re.sub(r'[ \t]+([.,;:!?])', r'\1', clean_answer)
+        clean_answer = re.sub(r' {2,}', ' ', clean_answer).strip()
 
-        latency_ms = round((time.time() - start_time) * 1000)
-        debug_payload = {
-            "intent": intent,
-            "topic_before": topic_before,
-            "topic_after": active_topic,
-            "selected_document": document or "All / Multi-PDF Search",
-            "selected_chapter": active_subject,
-            "query_rewrite": rewritten_query,
-            "top_k": len(formatted_sources),
-            "latency": latency_ms,
-            "reason_for_document_selection": reason_doc_selection,
-            "reason_for_topic_switch": reason_topic_switch,
-            "reason_for_retrieval_rejection": f"MMR and citation validation selected {len(formatted_sources)} chunks.",
-            "retrieved_chunks": [
-                {
-                    "id": item.get("id", "Unknown"),
-                    "chunk_text": item["doc"],
-                    "score": item["score"],
-                    "semantic_score": item.get("semantic_score", 0.0),
-                    "keyword_score": item.get("keyword_score", 0.0),
-                    "doc_boost": item.get("doc_boost", 0.0),
-                    "topic_boost": item.get("topic_boost", 0.0),
-                    "mmr_score": item.get("mmr_score", 0.0),
-                    "document": item["meta"].get("document", "Unknown"),
-                    "page": item["meta"].get("page", "Unknown")
-                }
-                for item in selected_candidates
-            ],
-            "final_prompt_summary": prompt[:450] + "..."
-        }
+    t_citations = time.time()
+    safe_print(f"  [PROFILE] Citation post-processing: {round((t_citations - t_post_gen)*1000)}ms | Sources: {len(formatted_sources)}")
 
-        citations_str = json.dumps(formatted_sources)
-        debug_str = json.dumps(debug_payload)
-        full_content = clean_answer + "||CITATIONS||" + citations_str + "||DEBUG||" + debug_str
+    latency_ms = round((time.time() - start_time) * 1000)
+    debug_payload = {
+        "intent": intent,
+        "query_type": query_type,
+        "topic_before": topic_before,
+        "topic_after": active_topic,
+        "selected_document": document or "All / Multi-PDF Search",
+        "selected_chapter": active_subject,
+        "query_rewrite": rewritten_query,
+        "citation_verification": citation_verification,
+        "top_k": len(formatted_sources),
+        "latency": latency_ms,
+        "reason_for_document_selection": reason_doc_selection,
+        "reason_for_topic_switch": reason_topic_switch,
+        "reason_for_retrieval_rejection": f"MMR and citation validation selected {len(formatted_sources)} chunks.",
+        "retrieved_chunks": [
+            {
+                "id": item.get("id", "Unknown"),
+                "chunk_text": item["doc"],
+                "score": item["score"],
+                "semantic_score": item.get("semantic_score", 0.0),
+                "keyword_score": item.get("keyword_score", 0.0),
+                "doc_boost": item.get("doc_boost", 0.0),
+                "topic_boost": item.get("topic_boost", 0.0),
+                "mmr_score": item.get("mmr_score", 0.0),
+                "document": item["meta"].get("document", "Unknown"),
+                "page": item["meta"].get("page", "Unknown"),
+            }
+            for item in selected_candidates
+        ],
+        "final_prompt_summary": prompt[:450] + "...",
+    }
 
-        # Update and save retrieval memory
-        last_doc_names = list(set(src["document"] for src in formatted_sources if "document" in src))
-        if len(comparison_docs) >= 2:
-            retrieval_mem["compared_documents"] = comparison_docs
-        else:
-            retrieval_mem["compared_documents"] = []
-            
-        retrieval_mem["documents"] = last_doc_names
-        retrieval_mem["topic"] = active_topic
-        
-        if formatted_sources:
-            retrieval_mem["page"] = formatted_sources[0]["page"]
-            retrieval_mem["chapter"] = extract_chapter_context(formatted_sources[0]["content"], formatted_sources[0]["document"])
-            
-        save_retrieval_memory(session_id, retrieval_mem)
+    citations_str = json.dumps(formatted_sources)
+    debug_str = json.dumps(debug_payload)
+    full_content = clean_answer + "||CITATIONS||" + citations_str + "||DEBUG||" + debug_str
 
-        add_message(session_id, "Assistant", full_content)
+    last_doc_names = list(set(src["document"] for src in formatted_sources if "document" in src))
+    retrieval_mem["compared_documents"] = comparison_docs if len(comparison_docs) >= 2 else []
+    retrieval_mem["documents"] = last_doc_names
+    retrieval_mem["topic"] = active_topic
+    if formatted_sources:
+        retrieval_mem["page"] = formatted_sources[0]["page"]
+        retrieval_mem["chapter"] = extract_chapter_context(formatted_sources[0]["content"], formatted_sources[0]["document"])
+    save_retrieval_memory(session_id, retrieval_mem)
+    add_message(session_id, "Assistant", full_content)
 
-        return {
-            "success": True,
-            "answer": clean_answer,
-            "sources": formatted_sources,
-            "confidence": confidence,
-            "debug": debug_payload
-        }
+    total_time_ms = round((time.time() - start_time) * 1000, 2)
+    safe_print(f"\n================ RAG Pipeline Execution Profile ================")
+    safe_print(f"  Question: '{question}'")
+    safe_print(f"  Target Filter: {document or (documents if documents else 'All')}")
+    safe_print(f"  Retrieved Chunks: {len(selected_candidates)} | Citations: {len(formatted_sources)}")
+    safe_print(f"  Total Pipeline Time: {total_time_ms} ms ({round(total_time_ms/1000, 2)} s)")
+    safe_print(f"================================================================\n")
 
-    except Exception:
-        traceback.print_exc()
-        return {
-            "success": False,
-            "answer": "An unexpected error occurred.",
-            "sources": [],
-            "confidence": 0,
-            "debug": None
-        }
+    return {
+        "success": True,
+        "answer": clean_answer,
+        "sources": formatted_sources,
+        "confidence": confidence,
+        "debug": debug_payload,
+    }

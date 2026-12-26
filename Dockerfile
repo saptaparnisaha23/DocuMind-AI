@@ -15,7 +15,8 @@ COPY ./app /code/app
 # Create necessary directories
 RUN mkdir -p /code/uploads /code/chroma_db
 
-# Expose port (Hugging Face Spaces uses 7860 by default)
+# Expose port (Hugging Face Spaces / standard app port)
 EXPOSE 7860
 
+# Run FastAPI backend using Uvicorn
 CMD ["uvicorn", "app.api:app", "--host", "0.0.0.0", "--port", "7860"]

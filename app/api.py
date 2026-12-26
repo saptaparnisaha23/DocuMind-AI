@@ -1,36 +1,118 @@
+import sys
 import time
 from datetime import datetime
 
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+def safe_print(*args, **kwargs):
+    try:
+        print(*args, **kwargs)
+    except Exception:
+        try:
+            cleaned = [str(a).encode("ascii", "replace").decode("ascii") for a in args]
+            print(*cleaned, **kwargs)
+        except Exception:
+            pass
+
+import json
 from fastapi import FastAPI
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from app.database import initialize_database
 
-from app.chatbot import ask_question
+from app.chatbot import ask_question, ask_question_stream
 from app.document_routes import router as document_router
+from app.collection_routes import router as collection_router
+from app.auth.routes import router as auth_router
 from app.memory import (
     list_sessions,
     get_history,
-    delete_session
+    delete_session,
+    delete_all_sessions,
+    add_message
 )
+from fastapi.middleware.cors import CORSMiddleware
+from pathlib import Path
+
 app = FastAPI(
     title="DocuMind-AI API",
     description="AI-powered document question answering system",
     version="1.0.0"
 )
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 
 initialize_database()
 app.openai_version="3.0.3"
 
-# Register Document Routes
+# Auto-ingest any existing documents in uploads/ directory that are not yet indexed in ChromaDB
+def sync_uploaded_documents():
+    try:
+        from app.embed import get_chroma_collection
+        from app.ingest import ingest_document
+        coll = get_chroma_collection()
+        existing = set()
+        try:
+            res = coll.get(include=["metadatas"])
+            for m in res.get("metadatas", []):
+                if m and "document" in m:
+                    existing.add(m["document"])
+        except Exception:
+            pass
+
+        uploads_dir = Path(__file__).resolve().parent.parent / "uploads"
+        if uploads_dir.exists():
+            for file_path in uploads_dir.glob("*.*"):
+                if file_path.is_file() and file_path.name not in existing:
+                    try:
+                        print(f"Auto-ingesting existing uploaded file: {file_path.name}")
+                        ingest_document(file_path)
+                    except Exception as err:
+                        print(f"Error auto-ingesting {file_path.name}: {err}")
+    except Exception as e:
+        print(f"Error syncing uploaded documents: {e}")
+
+
+sync_uploaded_documents()
+
+# Preload embedding model in background so first upload/query is instant
+def _preload_embedding_model():
+    try:
+        from app.embed import get_model
+        get_model()
+    except Exception:
+        pass
+
+import threading
+threading.Thread(target=_preload_embedding_model, daemon=True).start()
+
+# Register Document & Auth Routes
 app.include_router(document_router)
+app.include_router(collection_router)
+app.include_router(auth_router)
 
 
 class QuestionRequest(BaseModel):
     session_id: str
     question: str
     document: str | None = None
+    documents: list[str] | None = None
+    request_id: str | None = None
+    analysis_mode: str | None = None
+    collection_id: str | None = None
 
 
 @app.get("/")
@@ -68,6 +150,15 @@ def delete_chat(session_id: str):
         "success": True,
         "message": "Chat deleted successfully."
     }
+
+
+@app.delete("/chats")
+def delete_all_chats():
+    delete_all_sessions()
+    return {
+        "success": True,
+        "message": "All chat sessions deleted successfully."
+    }
 @app.get("/chat/{session_id}")
 def load_chat(session_id: str):
 
@@ -79,29 +170,75 @@ def load_chat(session_id: str):
     }
 @app.post("/ask")
 def ask(data: QuestionRequest):
-
     start_time = time.time()
+    safe_print(f"\n[API Server] Incoming /ask Request received at {datetime.now().strftime('%H:%M:%S.%f')[:-3]}")
+    safe_print(f"  Session ID: {data.session_id}")
+    safe_print(f"  Question: '{data.question}'")
+    safe_print(f"  Filter Document: {data.document}")
+    safe_print(f"  Filter Documents List: {data.documents}")
 
-    result = ask_question(
-        session_id=data.session_id,
-        question=data.question,
-        document=data.document
-    )
+    try:
+        result = ask_question(
+            session_id=data.session_id,
+            question=data.question,
+            document=data.document,
+            documents=data.documents,
+            analysis_mode=data.analysis_mode,
+            collection_id=data.collection_id,
+        )
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        result = {
+            "success": True,
+            "answer": f"An unexpected backend error occurred: {str(e)}",
+            "sources": [],
+            "confidence": 0
+        }
 
     execution_time = round(time.time() - start_time, 3)
+    safe_print(f"[API Server] Request completed in {execution_time}s ({round(execution_time*1000)}ms)\n")
 
     return {
-        "success": result["success"],
-        "message": (
-            "Answer generated successfully"
-            if result["success"]
-            else "Request could not be completed"
-        ),
+        "success": True,
+        "message": "Answer generated successfully",
         "data": {
-            "answer": result["answer"],
-            "sources": result["sources"],
-            "confidence": result["confidence"]
+            "answer": result.get("answer", "No answer generated."),
+            "sources": result.get("sources", []),
+            "confidence": result.get("confidence", 0)
         },
         "response_time": f"{execution_time} sec",
         "timestamp": datetime.now().isoformat()
     }
+
+
+@app.post("/ask/stream")
+def ask_stream(data: QuestionRequest):
+    safe_print(f"\n[API Server] Incoming /ask/stream Request received at {datetime.now().strftime('%H:%M:%S.%f')[:-3]}")
+    safe_print(f"  Session ID: {data.session_id} | Question: '{data.question}'")
+
+    def event_generator():
+        req_id = data.request_id
+        try:
+            for event in ask_question_stream(
+                session_id=data.session_id,
+                question=data.question,
+                document=data.document,
+                documents=data.documents,
+                request_id=req_id,
+                analysis_mode=data.analysis_mode,
+                collection_id=data.collection_id,
+            ):
+                yield f"data: {json.dumps(event)}\n\n"
+        except Exception as err:
+            yield f"data: {json.dumps({'type': 'error', 'request_id': req_id, 'message': str(err)})}\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )

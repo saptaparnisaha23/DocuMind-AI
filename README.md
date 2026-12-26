@@ -4,20 +4,18 @@ An AI-powered Retrieval-Augmented Generation (RAG) platform enabling semantic se
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.109%2B-009688.svg)](https://fastapi.tiangolo.com/)
-[![Streamlit](https://img.shields.io/badge/Streamlit-1.30%2B-FF4B4B.svg)](https://streamlit.io/)
+[![React](https://img.shields.io/badge/Frontend-React_(Upcoming)-61DAFB.svg)](https://reactjs.org/)
 [![PyMuPDF](https://img.shields.io/badge/PDF_Parser-PyMuPDF-orange.svg)](https://pymupdf.readthedocs.io/)
 [![Gemini](https://img.shields.io/badge/LLM-Google_Gemini-4285F4.svg)](https://ai.google.dev/)
 [![ChromaDB](https://img.shields.io/badge/VectorDB-ChromaDB-red.svg)](https://www.trychroma.com/)
 [![Pytest](https://img.shields.io/badge/Testing-Pytest-green.svg)](https://docs.pytest.org/)
-[![Status](https://img.shields.io/badge/Deployment-Live-success.svg)](https://saptaparnisaha23-byte-documind-ai-frontendapp-dnqug9.streamlit.app/)
 
 ---
 
-## 🎥 Demo & Deployed Links
+## ⚡ Quick Start & API Server
 
-- 🌐 **Live Deployed App (Streamlit Web UI)**: [https://saptaparnisaha23-byte-documind-ai-frontendapp-dnqug9.streamlit.app/](https://saptaparnisaha23-byte-documind-ai-frontendapp-dnqug9.streamlit.app/)
 - ⚡ **Live Local REST API**: `http://localhost:8000` (FastAPI Backend Server & Swagger Docs)
-- 💻 **Live Local Streamlit UI**: `http://localhost:8501` (Streamlit App)
+- ⚛️ **Frontend**: React frontend implementation upcoming in `frontend/`
 - 📂 **GitHub Repository**: [https://github.com/saptaparnisaha23-byte/DocuMind-AI](https://github.com/saptaparnisaha23-byte/DocuMind-AI)
 
 ---
@@ -48,16 +46,16 @@ Reading and locating specific information inside long PDF documents (e.g., techn
 
 ## 🏗️ Architecture Diagram
 
-The system uses a 5-tier architecture connecting the Streamlit frontend, FastAPI REST gateway, chunking & ingestion pipeline, hybrid HNSW vector + BM25 keyword index, and resilient multi-model Gemini LLM fallback cascade.
+The system uses a 5-tier architecture connecting the web client frontend (React upcoming in `frontend/`), FastAPI REST gateway, chunking & ingestion pipeline, hybrid HNSW vector + BM25 keyword index, and resilient multi-model Gemini LLM fallback cascade.
 
 ```mermaid
 flowchart TD
     subgraph Client ["Client Layer"]
-        StreamlitUI["Streamlit UI (frontend/app.py)"]
+        WebClient["Web Client Frontend (React / REST API Client)"]
     end
 
     subgraph API ["REST API Layer"]
-        FastAPIApp["FastAPI Server (app/main.py)"]
+        FastAPIApp["FastAPI Server (app/api.py)"]
     end
 
     subgraph Ingestion ["PDF Ingestion & Processing (app/ingest.py)"]
@@ -103,11 +101,11 @@ flowchart TD
         OfflineMock --> FinalAns
     end
 
-    StreamlitUI --> FastAPIApp
+    WebClient --> FastAPIApp
     FastAPIApp --> Ingestion
     FastAPIApp --> Search
     Search --> LLM
-    Output --> StreamlitUI
+    Output --> WebClient
 ```
 
 ---
@@ -126,7 +124,7 @@ flowchart TD
 | **Primary LLM** | Google Gemini API | `gemini-2.5-flash` / `gemini-1.5-flash` | Context-grounded factual answer generation with low latency |
 | **Fallback LLM Tier** | Gemini Cascade | `gemini-2.0-flash` → `gemini-1.5-flash` | Cascades automatically on HTTP 429 quota limits or rate limit spikes |
 | **Backend API** | FastAPI + Uvicorn | 0.109+ | Async REST API service (`/upload`, `/query`, `/chats`, `/documents`) |
-| **Web Interface** | Streamlit | 1.30+ | Reactive frontend with glassmorphism UI, light/dark theme switch, chat history |
+| **Web Interface** | React (Upcoming) | Modern Single-Page App | Modular frontend located in `frontend/` (replacing legacy Streamlit UI) |
 | **Database** | SQLite3 | Native | Persistent storage for user sessions, chat histories, and rename metadata |
 | **Testing** | Pytest | 8.0+ | Automated test suite across RAG pipeline modules |
 
@@ -172,25 +170,14 @@ GEMINI_MODEL=gemini-2.5-flash
 PORT=8000
 ```
 
-### Step 4: Run the Application
-
-#### Option A: Launch Streamlit Web UI (Direct Web Application)
+### Step 4: Run the FastAPI Backend Server
 
 ```bash
-streamlit run frontend/app.py
+uvicorn app.api:app --reload --port 8000
 ```
-Open your browser at `http://localhost:8501`
+Access the interactive REST API Swagger Docs at `http://localhost:8000/docs` or `http://localhost:8000/redoc`.
 
-#### Option B: Launch FastAPI REST Server & Streamlit App
-
-```bash
-# Terminal 1: Run FastAPI backend
-uvicorn app.main:app --reload --port 8000
-
-# Terminal 2: Run Streamlit frontend
-streamlit run frontend/app.py
-```
-Access the REST API Swagger Docs at `http://localhost:8000/docs` and Streamlit UI at `http://localhost:8501`.
+*(Note: Modern React frontend will be located in `frontend/`)*
 
 ### Step 5: Run Automated Tests
 

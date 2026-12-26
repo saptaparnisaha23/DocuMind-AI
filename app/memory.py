@@ -58,6 +58,13 @@ def list_sessions():
             MAX(created_at) AS last_activity,
             COUNT(*) AS messages
         FROM chat_messages
+        WHERE session_id NOT LIKE 'eval\\_%' ESCAPE '\\'
+          AND session_id NOT LIKE 'cmp\\_%' ESCAPE '\\'
+          AND session_id NOT LIKE 'ragas\\_%' ESCAPE '\\'
+          AND session_id NOT LIKE 'iso\\_%' ESCAPE '\\'
+          AND session_id NOT LIKE 'dbg\\_%' ESCAPE '\\'
+          AND session_id NOT LIKE 'verify\\_%' ESCAPE '\\'
+          AND session_id NOT LIKE 'compare\\_%' ESCAPE '\\'
         GROUP BY session_id
         ORDER BY last_activity DESC
     """)
@@ -89,6 +96,18 @@ def delete_session(session_id):
         (session_id,)
     )
 
+    conn.commit()
+    conn.close()
+
+
+def delete_all_sessions():
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM chat_messages")
+    try:
+        cursor.execute("DELETE FROM session_retrieval_memory")
+    except Exception:
+        pass
     conn.commit()
     conn.close()
 

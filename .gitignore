@@ -29,3 +29,7 @@ uploads/
 
 # Archive files
 *.zip
+
+# Vercel
+.vercel
+frontend/.vercel

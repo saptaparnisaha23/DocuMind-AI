@@ -10,7 +10,7 @@ class TestRAGPipeline(unittest.TestCase):
         sample_text = "DocuMind-AI is an artificial intelligence platform designed to parse PDF documents, construct semantic vector chunks, and perform hybrid retrieval for Google Gemini LLM answer generation. " * 10
         chunks = chunk_text(sample_text)
         self.assertTrue(len(chunks) > 0)
-        self.assertIsInstance(chunks[0], str)
+        self.assertTrue(isinstance(chunks[0], (str, dict)))
 
     def test_generate_embeddings(self):
         sample_chunks = [

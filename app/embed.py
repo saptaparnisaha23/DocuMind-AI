@@ -1,25 +1,24 @@
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 import chromadb
 from pathlib import Path
+from functools import lru_cache
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
-try:
-    import streamlit as st
-    cache_res = st.cache_resource(show_spinner=False)
-except Exception:
-    def cache_res(fn):
-        return fn
-
-@cache_res
+@lru_cache(maxsize=None)
 def get_model():
     from sentence_transformers import SentenceTransformer
-    return SentenceTransformer("all-MiniLM-L6-v2")
+    try:
+        return SentenceTransformer("all-MiniLM-L6-v2", local_files_only=True)
+    except Exception:
+        return SentenceTransformer("all-MiniLM-L6-v2")
 
-@cache_res
+@lru_cache(maxsize=None)
+def get_chroma_client():
+    return chromadb.PersistentClient(path=str(PROJECT_ROOT / "chroma_db"))
+
 def get_chroma_collection():
-    client = chromadb.PersistentClient(path=str(PROJECT_ROOT / "chroma_db"))
-    return client.get_or_create_collection("documind_ai")
+    return get_chroma_client().get_or_create_collection("documind_ai")
 
 class _CollectionProxy:
     def __getattr__(self, name):
@@ -30,128 +29,234 @@ collection = _CollectionProxy()
 
 import re
 
-def chunk_text(text):
+import re
+
+def chunk_text(text, max_chunk_size=1000, overlap_size=150):
     """
-    Custom semantic-aware text chunker that preserves headings, lists, tables,
-    formulas, and question-answer pairs, and groups them into optimal chunks.
+    Semantic-aware text chunker using RecursiveCharacterTextSplitter.
+    Preserves headings, paragraphs, bullet lists, markdown tables, and sentence boundaries.
+    Returns a list of dictionaries with text and structural metadata.
     """
-    # Split text into logical lines/paragraphs
-    raw_blocks = text.split("\n\n")
+    if not text or not text.strip():
+        return []
+
+    lines = text.split("\n")
     blocks = []
-    for rb in raw_blocks:
-        rb_stripped = rb.strip()
-        if not rb_stripped:
+    current_block = []
+
+    for line in lines:
+        stripped = line.strip()
+        if not stripped:
+            if current_block:
+                blocks.append("\n".join(current_block))
+                current_block = []
             continue
-        blocks.append(rb_stripped)
-            
-    chunks = []
-    current_chunk = []
-    current_length = 0
-    max_chunk_size = 1000
-    overlap_size = 200
-    
-    active_heading = ""
-    
-    for block in blocks:
-        block_len = len(block)
-        
-        # Detect if this block is a heading
+
+        # Check if line is a structural heading
         is_heading = False
-        lines = block.split('\n')
-        if len(lines) == 1 and len(block) < 100:
-            # Check for heading pattern (e.g. "1.2 ", "Chapter 1", etc.)
-            if re.match(r'^(?:[I|V|X\d]+\.?\s+|[a-zA-Z]\.?\s+|Chapter|Section|Unit|Part|Module|Topic)\b', block, re.IGNORECASE) or block.isupper():
-                is_heading = True
-                active_heading = block
-        
-        # If adding this block exceeds the max chunk size
-        if current_length + block_len > max_chunk_size:
-            if current_chunk:
-                # Save the current chunk
-                chunk_str = "\n\n".join(current_chunk)
-                chunks.append(chunk_str)
-                
-                # Start new chunk with overlap
-                new_chunk = []
-                new_length = 0
-                if active_heading and active_heading != block:
-                    new_chunk.append(f"[Section: {active_heading}]")
-                    new_length += len(active_heading) + 20
-                
-                # Add overlap from the end of the previous chunk
-                overlap_blocks = []
-                overlap_len = 0
-                for prev_block in reversed(current_chunk):
-                    if prev_block.startswith("[Section:"):
-                        continue
-                    if overlap_len + len(prev_block) < overlap_size:
-                        overlap_blocks.insert(0, prev_block)
-                        overlap_len += len(prev_block) + 2
-                    else:
-                        break
-                
-                new_chunk.extend(overlap_blocks)
-                new_length += overlap_len
-                
-                current_chunk = new_chunk
-                current_length = new_length
-            
-        current_chunk.append(block)
-        current_length += block_len + 2
-        
-    if current_chunk:
-        chunks.append("\n\n".join(current_chunk))
-        
+        if len(stripped) < 120 and (
+            re.match(r'^(?:#+|\d+(?:\.\d+)*\.?\s+|Chapter\s+\d+|Section\s+\d+|Unit\s+\d+|Part\s+\d+|Module\s+\d+)\b', stripped, re.IGNORECASE)
+            or (stripped.isupper() and len(stripped.split()) <= 10)
+        ):
+            is_heading = True
+
+        if is_heading:
+            if current_block:
+                blocks.append("\n".join(current_block))
+                current_block = []
+            blocks.append(stripped)
+        else:
+            current_block.append(line)
+
+    if current_block:
+        blocks.append("\n".join(current_block))
+
+    full_text = "\n\n".join(blocks)
+
+    splitter = RecursiveCharacterTextSplitter(
+        chunk_size=max_chunk_size,
+        chunk_overlap=overlap_size,
+        separators=["\n\n", "\n", r"(?<=[.!?])\s+", " "],
+        is_separator_regex=True
+    )
+
+    raw_chunks = splitter.split_text(full_text)
+    if not raw_chunks:
+        return []
+
+    chunks = []
+    search_offset = 0
+    current_section = ""
+
+    for idx, chunk_str in enumerate(raw_chunks, start=1):
+        # Update active section heading if present
+        lines_in_chunk = [l.strip() for l in chunk_str.split("\n") if l.strip()]
+        for first_line in lines_in_chunk[:2]:
+            if re.match(r'^(?:#+|\d+(?:\.\d+)*\.?\s+|Chapter\s+\d+|Section\s+\d+|Unit\s+\d+|Part\s+\d+|Module\s+\d+)\b', first_line, re.IGNORECASE) or (first_line.isupper() and len(first_line.split()) <= 10):
+                current_section = first_line.lstrip("#").strip()
+                break
+
+        start_pos = full_text.find(chunk_str, search_offset)
+        if start_pos == -1:
+            start_pos = full_text.find(chunk_str)
+        if start_pos != -1:
+            end_pos = start_pos + len(chunk_str)
+            search_offset = max(0, end_pos - overlap_size)
+        else:
+            start_pos = 0
+            end_pos = len(chunk_str)
+
+        chunks.append({
+            "text": chunk_str,
+            "chunk": idx,
+            "start_char": start_pos,
+            "end_char": end_pos,
+            "section_heading": current_section
+        })
+
     return chunks
 
 
-
-def store_chunks(chunks, source_name, page_number):
+def store_chunks(chunks, source_name, page_number=1, slide_number=None, document_id=None, extension=None):
     """
-    Convert chunks into embeddings and store them in ChromaDB.
+    Convert chunks into embeddings and store them in ChromaDB with complete page & offset metadata.
     """
     if not chunks:
         return
 
-    # Batch encode all chunks for this page in a single model call
-    model = get_model()
-    embeddings = model.encode(chunks).tolist()
+    # Normalize chunks (support both string list and dict list)
+    chunk_texts = []
+    chunk_metas = []
 
-    ids = [f"{source_name}_page_{page_number}_chunk_{index}" for index in range(len(chunks))]
+    for idx, c in enumerate(chunks, start=1):
+        if isinstance(c, dict):
+            text_str = c.get("text", "")
+            chunk_idx = c.get("chunk", idx)
+            start_char = c.get("start_char", 0)
+            end_char = c.get("end_char", len(text_str))
+            section_h = c.get("section_heading", "")
+        else:
+            text_str = str(c)
+            chunk_idx = idx
+            start_char = 0
+            end_char = len(text_str)
+            section_h = ""
+
+        if text_str.strip():
+            chunk_texts.append(text_str)
+            chunk_metas.append({
+                "chunk": chunk_idx,
+                "start_char": start_char,
+                "end_char": end_char,
+                "section_heading": section_h,
+            })
+
+    if not chunk_texts:
+        return
+
+    # Batch encode all chunks in a single model call
+    model = get_model()
+    embeddings = model.encode(chunk_texts, batch_size=64, show_progress_bar=False).tolist()
+
+    ext = extension or Path(source_name).suffix.lower()
+    doc_id = str(document_id) if document_id else source_name
+    slide_val = slide_number if slide_number is not None else 0
+    page_val = page_number if page_number is not None else 1
+
+    ids = [
+        f"{source_name}_p{page_val}_s{slide_val}_chunk_{meta['chunk']}"
+        for meta in chunk_metas
+    ]
+
     metadatas = [
         {
             "source": source_name,
-            "page": page_number,
-            "chunk": index + 1,
+            "filename": source_name,
             "document": source_name,
+            "document_id": doc_id,
+            "page": page_val,
+            "slide": slide_val,
+            "chunk": meta["chunk"],
+            "extension": ext,
+            "start_char": meta["start_char"],
+            "end_char": meta["end_char"],
+            "section_heading": meta["section_heading"],
         }
-        for index in range(len(chunks))
+        for meta in chunk_metas
     ]
 
-    # Insert all chunks to ChromaDB in a single batch call
+    # Insert all chunks into ChromaDB in a single batch call
     collection.add(
         ids=ids,
-        documents=chunks,
+        documents=chunk_texts,
         embeddings=embeddings,
         metadatas=metadatas,
     )
 
-    print(f"Stored {len(chunks)} chunks successfully!")
+    print(f"Stored {len(chunk_texts)} chunks successfully for {source_name} (Page {page_val})!")
+
+
+def store_chunks_batch(
+    chunk_items,
+    source_name,
+    document_id=None,
+    extension=None,
+):
+    """
+    Encode and store all chunks for an entire document in a single batched model.encode()
+    and ChromaDB collection.add() call for fast ingestion.
+    """
+    if not chunk_items:
+        return
+
+    texts = [item["text"] for item in chunk_items]
+    model = get_model()
+    embeddings = model.encode(texts, batch_size=64, show_progress_bar=False).tolist()
+
+    ext = extension or Path(source_name).suffix.lower()
+    doc_id = str(document_id) if document_id else source_name
+
+    ids = [
+        f"{source_name}_p{item['page']}_s{item['slide']}_chunk_{item['chunk']}"
+        for item in chunk_items
+    ]
+    metadatas = [
+        {
+            "source": source_name,
+            "filename": source_name,
+            "document": source_name,
+            "document_id": doc_id,
+            "page": item["page"],
+            "slide": item["slide"],
+            "chunk": item["chunk"],
+            "extension": ext,
+            "start_char": item["start_char"],
+            "end_char": item["end_char"],
+            "section_heading": item["section_heading"],
+        }
+        for item in chunk_items
+    ]
+
+    collection.add(
+        ids=ids,
+        documents=texts,
+        embeddings=embeddings,
+        metadatas=metadatas,
+    )
+    print(f"Stored {len(texts)} chunks successfully for {source_name} in 1 batch!")
+
+
 
 
 def reset_collection():
     """
     Delete the entire ChromaDB collection.
     """
-
-    global collection
-
     try:
-        client.delete_collection("documind_ai")
+        c_client = chromadb.PersistentClient(path=str(PROJECT_ROOT / "chroma_db"))
+        c_client.delete_collection("documind_ai")
     except Exception:
         pass
-
-    collection = client.get_or_create_collection("documind_ai")
 
 
 def delete_document(document_name):
