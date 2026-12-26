@@ -30,6 +30,12 @@ Using constant $k=60$ ensures that top-ranked results from both retrieval models
 
 ---
 
-### Q5: How do you ensure the LLM does not hallucinate answers outside the uploaded PDF documents?
+### Q5: How do you ensure the LLM does not hallucinate answers or misattribute supplementary knowledge to the uploaded PDF?
 **Answer:**  
-"We enforce strict system prompt guardrails in `app/chatbot.py`. The prompt template mandates that the model generate answers **strictly** using the provided context passages retrieved from ChromaDB. If the retrieved context does not contain sufficient evidence to answer the query, the system prompt explicitly instructs the LLM to respond with: *'I could not find sufficient information in the uploaded documents to answer your question.'* Additionally, we require the model to attach inline citations with page numbers and exact quote snippets, making every statement verifiable."
+"We combine three layers of grounding in `app/chatbot.py`: (1) `assess_context_depth()` inspects whether retrieved chunks are concise outlines (such as a syllabus) or detailed expositions and instructs the model not to claim unstated implementation details are documented in the source; (2) the prompt separates explicit document evidence (`[Citation X]`), reasonable inference, and supplementary general knowledge (`Additional explanation:`); and (3) `verify_claims_and_citations()` strips any `[Citation X]` tags inside supplementary sections and verifies claim-level term overlap against the cited chunk."
+
+---
+
+### Q6: How do Workspaces & Collections enforce strict RAG isolation without duplicating files or embeddings?
+**Answer:**  
+"In `app/database.py`, collections use a SQLite many-to-many join table (`collection_documents`) linking `collection_id` to `document_filename` (`ON DELETE CASCADE`) without duplicating files on disk or vectors in ChromaDB. When a user chats inside a collection (`collection_id`), `app/chatbot.py` resolves the allowed filenames via `get_collection_documents(collection_id)` and intersects any document filters with that set before hybrid retrieval runs—guaranteeing documents from other collections never enter the retrieval context."

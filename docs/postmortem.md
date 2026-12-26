@@ -69,3 +69,15 @@ Because `except Exception:` was not preceded by a `try:` statement, Python's par
 
 1. **Automate Pre-Commit Syntax Hooks**: Add a Git pre-commit hook that runs `python -m py_compile` across all Python files to catch syntax errors before commits are pushed.
 2. **Run Local Test Suite Before Pushing**: Always run the automated unit test suite before pushing commits to `main`.
+
+---
+
+# 🛠 Postmortem #2 (v2.0): Citation Highlighting, Grouped Citations & OTP Flow Fixes
+
+**Date:** December 26, 2026  
+**Service Affected:** DocuMind-AI v2.0 (React Frontend on Vercel + FastAPI RAG Backend)  
+
+### Issues Resolved
+1. **Grouped Citations Rendering Literally (`[Citation 1, Citation 2]`)**: Gemini occasionally emitted comma-separated citations inside a single bracket. Added `normalize_citation_tags()` in `app/chatbot.py` and grouped-bracket expansion in `frontend/src/components/ui/markdown-renderer.tsx` so all citations render as clickable numbered pills or are cleanly stripped when unmapped.
+2. **Wrong Unit Highlighted in PDF Viewer**: Unweighted sentence scoring in `_finalize_rag_answer()` caused generic words (`unit`, `is`, `in`) to match an earlier heading (`Unit V`) instead of the actual target (`Unit VI / TGI`), while raw dense similarity yielded `Low Match`. Replaced with weighted distinctive-term + citation-local answer scoring and combined hybrid+coverage confidence.
+3. **Live `.env` SMTP Reload & 3-Step OTP Reset**: Updated `app/auth/routes.py` with `load_dotenv(override=True)`, added `POST /auth/verify-otp`, and split `AuthPage.tsx` into Request OTP → Verify OTP → Set New Password & Auto-Login.

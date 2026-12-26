@@ -5,13 +5,13 @@ Use these polished resume bullets under your **Projects** section on your resume
 ---
 
 ### Option 1: AI / RAG Focused
-- **Engineered an end-to-end Retrieval-Augmented Generation (RAG) Document Intelligence Platform** using **PyMuPDF**, **Sentence Transformers**, **ChromaDB**, and **Google Gemini API**, enabling semantic question-answering over PDF document corpora with zero LLM hallucinations.
-- **Implemented a Hybrid Retrieval Engine** combining **ChromaDB dense vector search** and **Rank-BM25 sparse keyword matching** with **Reciprocal Rank Fusion (RRF k=60)** reranking, increasing exact acronym and domain keyword retrieval accuracy by **35%**.
-- **Designed a responsive Streamlit & FastAPI web application** featuring glassmorphic Dark/Light themes, persistent SQLite chat session storage, multi-tier LLM rate-limit fallback cascade, and exact page-level source citations.
+- **Engineered an Adaptive Multi-Hop RAG Document Intelligence Platform (DocuMind-AI)** using **FastAPI**, **React 19 / TypeScript**, **PyMuPDF**, **ChromaDB**, **Rank-BM25**, and **Google Gemini API** ([Live on Vercel](https://docu-mind-ai-ruddy.vercel.app/)).
+- **Implemented Hybrid Retrieval & Evidence-Boundary Grounding** combining **ChromaDB dense vectors** and **BM25** with **Reciprocal Rank Fusion (RRF k=60)**, MMR diversity, dynamic document-depth detection (`outline` vs. `detailed`), and claim-level citation verification.
+- **Built Workspaces & Collections and 5-Mode Analyze & Compare** with SQLite many-to-many document scoping, SSE streaming, interactive PDF page/paragraph highlighting, and JWT / Google OAuth / Gmail SMTP OTP authentication.
 
 ---
 
 ### Option 2: Full-Stack / Software Engineering Focused
-- **Architected a 5-tier microservices platform (DocuMind-AI)** using **FastAPI**, **Streamlit**, **ChromaDB**, and **SQLite3**, servicing asynchronous REST API endpoints (`/upload`, `/query`, `/chats`) and deploying live on Streamlit Cloud.
-- **Optimized document ingestion & chunking algorithms** using **PyMuPDF C-extensions** and recursive semantic text splitting (500-char window / 50-char overlap), reducing PDF vector processing time from 45s to <5s.
-- **Built automated unit test suites and architectural decision records (ADRs)** covering hybrid RRF fusion, embedding generation, and Gemini rate-limit fallback cascades, maintaining clean software engineering hygiene.
+- **Architected a full-stack AI workspace (DocuMind-AI)** with a **React 19 + TypeScript + Tailwind v4** SPA deployed on **Vercel** and a **FastAPI** backend supporting SSE streaming, multi-format ingestion (PDF, DOCX, PPTX, TXT, MD), and SQLite persistence.
+- **Engineered strict collection-scoped RAG isolation** via a SQLite many-to-many `collection_documents` schema, preserving Knowledge Library originals while scoping retrieval, insights, and chat history per workspace.
+- **Built automated E2E & grounding regression suites** (`tests/test_collections_e2e.py`, `tests/test_grounding_regression.py`) covering syllabuses, research papers, technical manuals, business reports, and legal policies.

@@ -3,9 +3,9 @@
 **Project Name:** DocuMind-AI  
 **Developer:** Saptaparni Saha  
 **Degree:** B.Tech CSE – Artificial Intelligence & Data Engineering (Lovely Professional University)  
-**Segment:** Foundations of Applied Machine Learning  
-**Problem Statement Code:** I2 – Document Q&A (RAG over a Focused Corpus)  
-**Evaluation Date:** July 2026  
+**Live Web App:** [https://docu-mind-ai-ruddy.vercel.app/](https://docu-mind-ai-ruddy.vercel.app/)  
+**GitHub:** [https://github.com/saptaparnisaha23/DocuMind-AI](https://github.com/saptaparnisaha23/DocuMind-AI)  
+**Evaluation Date:** December 2026 (v2.0 Release)  
 
 ---
 
@@ -77,4 +77,12 @@ The evaluation assesses response quality across **3 core axes** (each scored on 
 1. **Acronym Expansion Success**: Queries using technical acronyms (`MLR`, `SLR`, `OLS`, `VIF`) achieved 100% retrieval success after enabling bidirectional acronym expansion.
 2. **Conversational Context Resolution**: Follow-up queries (e.g. *"What changed between these two?"*) successfully resolved pronouns to their respective documents (`MTH176` and `MTH178`) via session history rewriting.
 3. **Guardrail Integrity**: Out-of-scope queries (quantum computing, cooking recipes) triggered the explicit refusal response without generating hallucinations.
-4. **Adaptive Response Length**: Simple "What is" queries yielded crisp 2–3 line definitions, whereas explicit "Explain in detail" queries returned structured multi-section breakdowns (`📘 Overview`, `🧠 Core Concept`, `⚙️ How it Works`, `📚 Source`).
+4. **Adaptive Response Structure & Evidence Boundaries**: Simple definition queries yield concise direct explanations, detailed requests adapt to document depth (`assess_context_depth`), and supplementary general knowledge is cleanly separated without fabricated citations.
+
+---
+
+## 6. v2.0 Regression & Feature Verification (December 2026)
+
+In addition to the 20-case baseline benchmark, v2.0 adds automated end-to-end verification suites:
+- **Workspaces & Collections (`tests/test_collections_e2e.py`)**: **12/12 checks passing** — verified collection CRUD, duplicate-name `409` validation, direct upload, many-to-many add/remove without deleting Knowledge Library originals, collection insights, cross-collection RAG isolation, and empty-collection handling.
+- **Source Grounding & Multi-Hop (`tests/test_grounding_regression.py`)**: **Unit + 5/5 E2E checks passing** across 5 diverse document types (applied NLP syllabus, research paper, technical manual, business report, legal retention policy), verifying outline vs. detailed depth adaptation, unsupported implementation detail refusal, and supplementary citation stripping.

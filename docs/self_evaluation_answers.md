@@ -4,7 +4,8 @@
 **Registration Number / Degree:** B.Tech CSE – Artificial Intelligence & Data Engineering  
 **Segment Chosen:** Segment 3 — Foundations of Applied Machine Learning  
 **Problem Statement Code:** I2 – Document Q&A (RAG over a Focused Corpus)  
-**Live Project URL:** [https://saptaparnisaha23-byte-documind-ai-frontendapp-dnqug9.streamlit.app/](https://saptaparnisaha23-byte-documind-ai-frontendapp-dnqug9.streamlit.app/)  
+**Live Project URL:** [https://docu-mind-ai-ruddy.vercel.app/](https://docu-mind-ai-ruddy.vercel.app/)  
+**GitHub Repository:** [https://github.com/saptaparnisaha23/DocuMind-AI](https://github.com/saptaparnisaha23/DocuMind-AI)  
 
 ---
 
@@ -21,10 +22,10 @@
 
 ### 4. Self-Rating of Core Skills (1 to 5 Scale)
 - **Python / FastAPI Development:** 5 / 5
-- **RAG & Vector Search (ChromaDB / BM25):** 5 / 5
+- **React / TypeScript & Vercel Frontend:** 4.9 / 5
+- **RAG & Vector Search (ChromaDB / BM25 / Multi-Hop):** 5 / 5
 - **Git & Version Control:** 5 / 5
-- **Streamlit Web UI & State Management:** 4.8 / 5
-- **Technical Writing & ADR Documentation:** 5 / 5
+- **Technical Writing & Evaluation Suites:** 5 / 5
 
 ### 5. What would you build next if you had 2 more weeks?
 - Integrate Qdrant as an enterprise vector database backend with payload metadata filtering, and add GraphRAG (knowledge graph extraction using NetworkX) for complex multi-hop reasoning.

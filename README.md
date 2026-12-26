@@ -2,21 +2,21 @@
 
 An AI-powered Retrieval-Augmented Generation (RAG) platform enabling semantic search, multi-provider LLM answer synthesis, inline citations, and multi-document comparative analysis over PDF corpora.
 
-[![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.109%2B-009688.svg)](https://fastapi.tiangolo.com/)
-[![React](https://img.shields.io/badge/Frontend-React_(Upcoming)-61DAFB.svg)](https://reactjs.org/)
-[![PyMuPDF](https://img.shields.io/badge/PDF_Parser-PyMuPDF-orange.svg)](https://pymupdf.readthedocs.io/)
+[![React](https://img.shields.io/badge/Frontend-React_19_%2B_TypeScript-61DAFB.svg)](https://react.dev/)
+[![Vercel](https://img.shields.io/badge/Deployed-Vercel-000000.svg)](https://docu-mind-ai-ruddy.vercel.app/)
+[![PyMuPDF](https://img.shields.io/badge/Parser-PyMuPDF_%7C_DOCX_%7C_PPTX-orange.svg)](https://pymupdf.readthedocs.io/)
 [![Gemini](https://img.shields.io/badge/LLM-Google_Gemini-4285F4.svg)](https://ai.google.dev/)
 [![ChromaDB](https://img.shields.io/badge/VectorDB-ChromaDB-red.svg)](https://www.trychroma.com/)
-[![Pytest](https://img.shields.io/badge/Testing-Pytest-green.svg)](https://docs.pytest.org/)
 
 ---
 
-## ⚡ Quick Start & API Server
+## Live Deployment & Links
 
-- ⚡ **Live Local REST API**: `http://localhost:8000` (FastAPI Backend Server & Swagger Docs)
-- ⚛️ **Frontend**: React frontend implementation upcoming in `frontend/`
-- 📂 **GitHub Repository**: [https://github.com/saptaparnisaha23-byte/DocuMind-AI](https://github.com/saptaparnisaha23-byte/DocuMind-AI)
+- **Live Web App (Vercel)**: [https://docu-mind-ai-ruddy.vercel.app/](https://docu-mind-ai-ruddy.vercel.app/)
+- **GitHub Repository**: [https://github.com/saptaparnisaha23/DocuMind-AI](https://github.com/saptaparnisaha23/DocuMind-AI)
+- **Local REST API**: `http://localhost:8000` (FastAPI Backend Server & Swagger Docs at `/docs`)
 
 ---
 
@@ -44,14 +44,26 @@ Reading and locating specific information inside long PDF documents (e.g., techn
 
 ---
 
+## Key Capabilities (v2.0)
+
+- **Multi-Format Knowledge Library**: Upload and index `.pdf`, `.docx`, `.pptx`, `.txt`, and `.md` files (`services/` + `app/ingest.py`) with page/slide metadata and interactive in-app document viewer (`PdfViewer`, `OfficeDocViewer`, `MarkdownViewer`, `TextViewer`).
+- **Adaptive Multi-Hop Hybrid RAG**: Combines ChromaDB dense vector search, Rank-BM25 sparse keyword search, Reciprocal Rank Fusion (`RRF k=60`), MMR diversity selection, query decomposition, and SSE token streaming (`/ask/stream`).
+- **Source Grounding & Evidence Boundaries**: Dynamically detects outline/syllabus vs. detailed sources (`assess_context_depth`), distinguishes explicit document evidence (`[Citation X]`), reasonable inference, and supplementary general knowledge, and runs claim-level citation verification (`verify_claims_and_citations`).
+- **Workspaces & Collections**: Full many-to-many document collections in SQLite (`collections`, `collection_documents`, `collection_sessions`) with strict collection-scoped RAG retrieval, real storage/chunk insights, and collection-specific chat history.
+- **5-Mode Analyze & Compare**: Dedicated analysis pipelines for *Comprehensive Comparison*, *Similarities & Differences*, *Contradiction Analysis*, *Research & Deep Analysis*, and *Version Comparison*.
+- **Authentication & Gmail OTP**: JWT email/password auth, Google OAuth, 3-step Gmail SMTP OTP password reset (`/auth/forgot-password` → `/auth/verify-otp` → `/auth/reset-password`), and background login email notifications.
+- **Minimal Monochrome UI**: Crisp Jet Black Dark Mode and high-contrast Light Mode across all pages.
+
+---
+
 ## 🏗️ Architecture Diagram
 
-The system uses a 5-tier architecture connecting the web client frontend (React upcoming in `frontend/`), FastAPI REST gateway, chunking & ingestion pipeline, hybrid HNSW vector + BM25 keyword index, and resilient multi-model Gemini LLM fallback cascade.
+The system uses a 5-tier architecture connecting the React 19 + TypeScript frontend (deployed on Vercel), FastAPI REST & SSE streaming gateway, multi-format chunking & ingestion pipeline, hybrid HNSW vector + BM25 keyword index, and adaptive Gemini LLM engine.
 
 ```mermaid
 flowchart TD
-    subgraph Client ["Client Layer"]
-        WebClient["Web Client Frontend (React / REST API Client)"]
+    subgraph Client ["Client Layer (Vercel)"]
+        WebClient["React 19 + TypeScript + Vite SPA (docu-mind-ai-ruddy.vercel.app)"]
     end
 
     subgraph API ["REST API Layer"]

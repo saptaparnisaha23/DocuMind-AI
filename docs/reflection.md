@@ -2,9 +2,9 @@
 
 **Author:** Saptaparni Saha  
 **Degree:** B.Tech CSE – Artificial Intelligence & Data Engineering (Lovely Professional University)  
-**Segment:** Foundations of Applied Machine Learning  
-**Problem Statement:** I2 – Document Q&A (RAG over a Focused Corpus)  
-**Date:** July 2026  
+**Live App (Vercel):** [https://docu-mind-ai-ruddy.vercel.app/](https://docu-mind-ai-ruddy.vercel.app/)  
+**GitHub:** [https://github.com/saptaparnisaha23/DocuMind-AI](https://github.com/saptaparnisaha23/DocuMind-AI)  
+**Date:** December 2026 (v2.0 Release)  
 
 ---
 
@@ -14,7 +14,7 @@ DocuMind-AI is an end-to-end Retrieval-Augmented Generation (RAG) document intel
 
 DocuMind-AI solves these challenges by implementing a modern 5-tier RAG architecture. Document ingestion uses PyMuPDF (`fitz`) for fast text and structured table parsing, followed by a custom recursive semantic chunker (500 characters with 50-character overlap). Dense vector embeddings are generated using Sentence Transformers (`all-MiniLM-L6-v2`) and Google Gemini Embeddings (`gemini-embedding-001`) and indexed persistently inside ChromaDB alongside an in-memory BM25 sparse index. Candidate passages are retrieved and merged using Reciprocal Rank Fusion (RRF $k=60$) to achieve optimal keyword and semantic recall. Grounded answers are generated using Google Gemini 2.5 Flash and 1.5 Flash models with exact page-level citations and interactive PDF excerpts.
 
-As my **mini-extension**, I developed a **Multi-Document Corpus & Comparative Analysis Engine**. Instead of restricting users to single-file Q&A, DocuMind-AI allows selecting multiple PDF files simultaneously, performing cross-document vector retrieval, and synthesizing comparative summaries (e.g., comparing machine learning algorithms across textbook units). Additionally, the frontend features a custom dark/light glassmorphic UI, a SQLite session history manager, and a resilient multi-tier fallback cascade.
+As my **v2.0 evolution**, I migrated the frontend from Streamlit to a production **React 19 + TypeScript + Vite** application (deployed on **Vercel** at `https://docu-mind-ai-ruddy.vercel.app/`) with SSE token streaming, an in-app PDF/Office/Markdown viewer with paragraph-level citation highlighting, **Workspaces & Collections** (SQLite many-to-many with strict collection-scoped RAG isolation), a **5-mode Analyze & Compare** engine (*Comprehensive*, *Similarities & Differences*, *Contradiction Analysis*, *Research & Deep Analysis*, *Version Comparison*), **Adaptive Multi-Hop RAG** with evidence-boundary verification (`assess_context_depth`, `verify_claims_and_citations`), and **JWT + Google OAuth + Gmail SMTP OTP** authentication.
 
 ---
 
