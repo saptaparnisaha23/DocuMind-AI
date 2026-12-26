@@ -108,7 +108,30 @@ export default function AuthPage({ initialMode = 'signin' }: { initialMode?: Aut
     setErrorMsg(null)
 
     const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined
-    const googleApi = (window as any).google?.accounts?.oauth2
+    let googleApi = (window as any).google?.accounts?.oauth2
+    if (provider === 'google' && googleClientId && !googleApi) {
+      // Wait briefly / inject GSI script if async script hasn't finished loading
+      await new Promise<void>((resolve) => {
+        const existing = document.querySelector('script[src*="accounts.google.com/gsi/client"]') as HTMLScriptElement | null
+        if (existing) {
+          const started = Date.now()
+          const timer = window.setInterval(() => {
+            if ((window as any).google?.accounts?.oauth2 || Date.now() - started > 2500) {
+              window.clearInterval(timer)
+              resolve()
+            }
+          }, 100)
+          return
+        }
+        const script = document.createElement('script')
+        script.src = 'https://accounts.google.com/gsi/client'
+        script.async = true
+        script.onload = () => resolve()
+        script.onerror = () => resolve()
+        document.head.appendChild(script)
+      })
+      googleApi = (window as any).google?.accounts?.oauth2
+    }
     if (provider === 'google' && googleClientId && googleApi) {
       const tokenClient = googleApi.initTokenClient({
         client_id: googleClientId,
