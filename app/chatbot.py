@@ -1736,6 +1736,17 @@ def _prepare_rag_context(session_id, question, document=None, documents=None, an
                 "debug": debug_payload
             }
 
+        # Strict scope & relevance guard: keep only chunks belonging to selected document(s) and drop weak off-topic tail
+        if document and len(comparison_docs) < 2:
+            selected_candidates = [c for c in selected_candidates if c.get("meta", {}).get("document") == document] or selected_candidates
+        elif documents and len(comparison_docs) < 2:
+            allowed_docs = set(documents)
+            selected_candidates = [c for c in selected_candidates if c.get("meta", {}).get("document") in allowed_docs] or selected_candidates
+        if selected_candidates and len(comparison_docs) < 2 and not is_exhaustive_request:
+            top_s = max(float(c.get("score", 0.0)) for c in selected_candidates)
+            if top_s >= 0.55:
+                selected_candidates = [c for c in selected_candidates if float(c.get("score", 0.0)) >= 0.28]
+
         # 5. Build prompt context within configured character budget
         context_budget = 26000 if is_exhaustive_request else DEFAULT_RAG_CONFIG.max_context_chars
         context_parts = []
