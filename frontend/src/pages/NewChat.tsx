@@ -60,21 +60,6 @@ export interface DocumentContextItem {
   selected: boolean
 }
 
-const SAMPLE_FALLBACK_DOCUMENTS: DocumentContextItem[] = [
-  { id: 'd1', name: 'CSE211_Unit4_Comprehensive_Notes.docx', type: 'DOCX', selected: true },
-  { id: 'd2', name: 'COD.pdf', type: 'PDF', selected: true },
-  { id: 'd3', name: 'AIML (1).pdf', type: 'PDF', selected: true },
-  { id: 'd4', name: '01_Workflow_Guide.pdf', type: 'PDF', selected: true },
-  { id: 'd5', name: 'study notes.pdf', type: 'PDF', selected: true },
-  { id: 'd6', name: 'OS REPORT.pdf', type: 'PDF', selected: true },
-  { id: 'd7', name: 'coa_mcq.pdf', type: 'PDF', selected: true },
-  { id: 'd8', name: 'MTH176_2026-07-01.pdf', type: 'PDF', selected: true },
-  { id: 'd9', name: 'MTH178_2026-07-01.pdf', type: 'PDF', selected: true },
-  { id: 'd10', name: 'CSE211 - Unit 1 (1).pdf', type: 'PDF', selected: true },
-  { id: 'd11', name: 'CSE211 - Unit 2.pdf', type: 'PDF', selected: true },
-  { id: 'd12', name: 'CSR304_Unit3.pdf', type: 'PDF', selected: true },
-]
-
 export default function NewChat() {
   const { toast } = useToast()
   const location = useLocation()
@@ -96,7 +81,7 @@ export default function NewChat() {
 
   const [promptText, setPromptText] = useState('')
   const [docSearchQuery, setDocSearchQuery] = useState('')
-  const [contextDocs, setContextDocs] = useState<DocumentContextItem[]>(SAMPLE_FALLBACK_DOCUMENTS)
+  const [contextDocs, setContextDocs] = useState<DocumentContextItem[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [messages, setMessages] = useState<ChatMessage[]>([])
 
@@ -277,6 +262,8 @@ export default function NewChat() {
           }
         })
       })
+    } else if (docsData) {
+      setContextDocs([])
     }
   }, [paramCollectionId, collectionDetail, docsData?.documents, selectedDocNames])
 
