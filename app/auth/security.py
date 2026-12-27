@@ -7,7 +7,7 @@ import secrets
 import time
 
 SECRET_KEY = os.getenv("JWT_SECRET_KEY", "documind_ai_jwt_secret_key_change_in_prod_2026")
-ACCESS_TOKEN_EXPIRE_SECONDS = 60 * 60 * 24  # 24 hours
+ACCESS_TOKEN_EXPIRE_SECONDS = 60 * 60 * 24 * 7  # 7 days
 
 
 def hash_password(password: str) -> str:

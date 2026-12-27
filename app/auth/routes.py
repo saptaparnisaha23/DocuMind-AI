@@ -440,7 +440,15 @@ def get_me(authorization: str | None = Header(default=None)):
     try:
         user_row = conn.execute("SELECT * FROM users WHERE email = ?", (payload["sub"],)).fetchone()
         if not user_row:
-            raise HTTPException(status_code=401, detail="User not found.")
+            # Rehydrate user row from verified JWT claims if ephemeral cloud DB reset
+            email = payload["sub"].strip().lower()
+            fallback_name = email.split("@")[0] or "User"
+            cursor = conn.execute(
+                "INSERT INTO users (name, email, password, provider) VALUES (?, ?, ?, ?)",
+                (fallback_name, email, "session:rehydrated", "email"),
+            )
+            conn.commit()
+            user_row = conn.execute("SELECT * FROM users WHERE id = ?", (cursor.lastrowid,)).fetchone()
         return {"success": True, "user": _user_dict(user_row)}
     finally:
         conn.close()

@@ -39,7 +39,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return null
     }
   })
-  const [isLoading, setIsLoading] = useState<boolean>(() => Boolean(localStorage.getItem(TOKEN_KEY)))
+  const [isLoading, setIsLoading] = useState<boolean>(() => Boolean(localStorage.getItem(TOKEN_KEY) && !localStorage.getItem(USER_KEY)))
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false)
 
   const persistSession = (newToken: string, newUser: AuthUser) => {
@@ -69,8 +69,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           localStorage.setItem(USER_KEY, JSON.stringify(res.user))
           setUser(res.user)
         }
-      } catch {
-        if (active) clearSession()
+      } catch (err: any) {
+        // Only clear session if the server explicitly rejects the token (401);
+        // do NOT log the user out on transient network errors / 502 while Render wakes up.
+        if (active && err?.status === 401) {
+          clearSession()
+        }
       } finally {
         if (active) setIsLoading(false)
       }
