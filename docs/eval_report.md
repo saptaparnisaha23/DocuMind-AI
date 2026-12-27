@@ -3,7 +3,8 @@
 **Project Name:** DocuMind-AI  
 **Developer:** Saptaparni Saha  
 **Degree:** B.Tech CSE – Artificial Intelligence & Data Engineering (Lovely Professional University)  
-**Live Web App:** [https://docu-mind-ai-ruddy.vercel.app/](https://docu-mind-ai-ruddy.vercel.app/)  
+**Live Web App:** [https://docu-mind-ai-app.vercel.app/](https://docu-mind-ai-app.vercel.app/)  
+**Live API:** [https://documind-aai-api.onrender.com/docs](https://documind-aai-api.onrender.com/docs)  
 **GitHub:** [https://github.com/saptaparnisaha23/DocuMind-AI](https://github.com/saptaparnisaha23/DocuMind-AI)  
 **Evaluation Date:** December 2026 (v2.0 Release)  
 

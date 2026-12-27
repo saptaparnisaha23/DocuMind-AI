@@ -2,7 +2,8 @@
 
 **Author:** Saptaparni Saha  
 **Degree:** B.Tech CSE – Artificial Intelligence & Data Engineering (Lovely Professional University)  
-**Live App (Vercel):** [https://docu-mind-ai-ruddy.vercel.app/](https://docu-mind-ai-ruddy.vercel.app/)  
+**Live App (Vercel):** [https://docu-mind-ai-app.vercel.app/](https://docu-mind-ai-app.vercel.app/)  
+**Live API (Render):** [https://documind-aai-api.onrender.com/docs](https://documind-aai-api.onrender.com/docs)  
 **GitHub:** [https://github.com/saptaparnisaha23/DocuMind-AI](https://github.com/saptaparnisaha23/DocuMind-AI)  
 **Date:** December 2026 (v2.0 Release)  
 
@@ -14,7 +15,7 @@ DocuMind-AI is an end-to-end Retrieval-Augmented Generation (RAG) document intel
 
 DocuMind-AI solves these challenges by implementing a modern 5-tier RAG architecture. Document ingestion uses PyMuPDF (`fitz`) for fast text and structured table parsing, followed by a custom recursive semantic chunker (500 characters with 50-character overlap). Dense vector embeddings are generated using Sentence Transformers (`all-MiniLM-L6-v2`) and Google Gemini Embeddings (`gemini-embedding-001`) and indexed persistently inside ChromaDB alongside an in-memory BM25 sparse index. Candidate passages are retrieved and merged using Reciprocal Rank Fusion (RRF $k=60$) to achieve optimal keyword and semantic recall. Grounded answers are generated using Google Gemini 2.5 Flash and 1.5 Flash models with exact page-level citations and interactive PDF excerpts.
 
-As my **v2.0 evolution**, I migrated the frontend from Streamlit to a production **React 19 + TypeScript + Vite** application (deployed on **Vercel** at `https://docu-mind-ai-ruddy.vercel.app/`) with SSE token streaming, an in-app PDF/Office/Markdown viewer with paragraph-level citation highlighting, **Workspaces & Collections** (SQLite many-to-many with strict collection-scoped RAG isolation), a **5-mode Analyze & Compare** engine (*Comprehensive*, *Similarities & Differences*, *Contradiction Analysis*, *Research & Deep Analysis*, *Version Comparison*), **Adaptive Multi-Hop RAG** with evidence-boundary verification (`assess_context_depth`, `verify_claims_and_citations`), and **JWT + Google OAuth + Gmail SMTP OTP** authentication.
+As my **v2.0 evolution**, I migrated the frontend from Streamlit to a production **React 19 + TypeScript + Vite** application (deployed on **Vercel** at `https://docu-mind-ai-app.vercel.app/` with a **Render** FastAPI backend (`https://documind-aai-api.onrender.com`) using Gemini cloud embeddings (`gemini-embedding-001`) for memory-safe cloud execution, SSE token streaming, an in-app PDF/Office/Markdown viewer with paragraph-level citation highlighting, **Workspaces & Collections** (SQLite many-to-many with strict collection-scoped RAG isolation), a **5-mode Analyze & Compare** engine (*Comprehensive*, *Similarities & Differences*, *Contradiction Analysis*, *Research & Deep Analysis*, *Version Comparison*), **Adaptive Multi-Hop RAG** with evidence-boundary verification (`assess_context_depth`, `verify_claims_and_citations`), and **JWT + Google OAuth + Gmail SMTP OTP** authentication.
 
 ---
 

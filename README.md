@@ -5,7 +5,8 @@ An AI-powered Retrieval-Augmented Generation (RAG) platform enabling semantic se
 [![Python](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.109%2B-009688.svg)](https://fastapi.tiangolo.com/)
 [![React](https://img.shields.io/badge/Frontend-React_19_%2B_TypeScript-61DAFB.svg)](https://react.dev/)
-[![Vercel](https://img.shields.io/badge/Deployed-Vercel-000000.svg)](https://docu-mind-ai-ruddy.vercel.app/)
+[![Vercel](https://img.shields.io/badge/Deployed-Vercel-000000.svg)](https://docu-mind-ai-app.vercel.app/)
+[![Render](https://img.shields.io/badge/Backend-Render_FastAPI-46E3B7.svg)](https://documind-aai-api.onrender.com/docs)
 [![PyMuPDF](https://img.shields.io/badge/Parser-PyMuPDF_%7C_DOCX_%7C_PPTX-orange.svg)](https://pymupdf.readthedocs.io/)
 [![Gemini](https://img.shields.io/badge/LLM-Google_Gemini-4285F4.svg)](https://ai.google.dev/)
 [![ChromaDB](https://img.shields.io/badge/VectorDB-ChromaDB-red.svg)](https://www.trychroma.com/)
@@ -14,9 +15,11 @@ An AI-powered Retrieval-Augmented Generation (RAG) platform enabling semantic se
 
 ## Live Deployment & Links
 
-- **Live Web App (Vercel)**: [https://docu-mind-ai-ruddy.vercel.app/](https://docu-mind-ai-ruddy.vercel.app/)
+- **Live Web App (Vercel)**: [https://docu-mind-ai-app.vercel.app/](https://docu-mind-ai-app.vercel.app/)
+- **Live Backend API (Render)**: [https://documind-aai-api.onrender.com/docs](https://documind-aai-api.onrender.com/docs)
 - **GitHub Repository**: [https://github.com/saptaparnisaha23/DocuMind-AI](https://github.com/saptaparnisaha23/DocuMind-AI)
 - **Local REST API**: `http://localhost:8000` (FastAPI Backend Server & Swagger Docs at `/docs`)
+- **Local React UI**: `http://localhost:5173` (Vite + React SPA)
 
 ---
 
@@ -63,7 +66,7 @@ The system uses a 5-tier architecture connecting the React 19 + TypeScript front
 ```mermaid
 flowchart TD
     subgraph Client ["Client Layer (Vercel)"]
-        WebClient["React 19 + TypeScript + Vite SPA (docu-mind-ai-ruddy.vercel.app)"]
+        WebClient["React 19 + TypeScript + Vite SPA (docu-mind-ai-app.vercel.app)"]
     end
 
     subgraph API ["REST API Layer"]

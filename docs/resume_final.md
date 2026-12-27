@@ -1,7 +1,7 @@
 # Saptaparni Saha — Final Resume
 
 **B.Tech Computer Science & Engineering (AI & Data Engineering)**  
-Lovely Professional University | [GitHub Profile](https://github.com/saptaparnisaha23) | [Live Project (Vercel)](https://docu-mind-ai-ruddy.vercel.app/)  
+Lovely Professional University | [GitHub Profile](https://github.com/saptaparnisaha23) | [Live Project (Vercel)](https://docu-mind-ai-app.vercel.app/)  
 
 ---
 

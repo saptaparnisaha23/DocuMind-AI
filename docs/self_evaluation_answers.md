@@ -4,7 +4,8 @@
 **Registration Number / Degree:** B.Tech CSE – Artificial Intelligence & Data Engineering  
 **Segment Chosen:** Segment 3 — Foundations of Applied Machine Learning  
 **Problem Statement Code:** I2 – Document Q&A (RAG over a Focused Corpus)  
-**Live Project URL:** [https://docu-mind-ai-ruddy.vercel.app/](https://docu-mind-ai-ruddy.vercel.app/)  
+**Live Project URL:** [https://docu-mind-ai-app.vercel.app/](https://docu-mind-ai-app.vercel.app/)  
+**Live Backend API:** [https://documind-aai-api.onrender.com/docs](https://documind-aai-api.onrender.com/docs)  
 **GitHub Repository:** [https://github.com/saptaparnisaha23/DocuMind-AI](https://github.com/saptaparnisaha23/DocuMind-AI)  
 
 ---

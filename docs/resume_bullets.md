@@ -5,7 +5,7 @@ Use these polished resume bullets under your **Projects** section on your resume
 ---
 
 ### Option 1: AI / RAG Focused
-- **Engineered an Adaptive Multi-Hop RAG Document Intelligence Platform (DocuMind-AI)** using **FastAPI**, **React 19 / TypeScript**, **PyMuPDF**, **ChromaDB**, **Rank-BM25**, and **Google Gemini API** ([Live on Vercel](https://docu-mind-ai-ruddy.vercel.app/)).
+- **Engineered an Adaptive Multi-Hop RAG Document Intelligence Platform (DocuMind-AI)** using **FastAPI**, **React 19 / TypeScript**, **PyMuPDF**, **ChromaDB**, **Rank-BM25**, and **Google Gemini API** ([Live on Vercel](https://docu-mind-ai-app.vercel.app/)).
 - **Implemented Hybrid Retrieval & Evidence-Boundary Grounding** combining **ChromaDB dense vectors** and **BM25** with **Reciprocal Rank Fusion (RRF k=60)**, MMR diversity, dynamic document-depth detection (`outline` vs. `detailed`), and claim-level citation verification.
 - **Built Workspaces & Collections and 5-Mode Analyze & Compare** with SQLite many-to-many document scoping, SSE streaming, interactive PDF page/paragraph highlighting, and JWT / Google OAuth / Gmail SMTP OTP authentication.
 
