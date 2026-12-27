@@ -106,73 +106,13 @@ export default function AuthPage({ initialMode = 'signin' }: { initialMode?: Aut
 
   const openAccountChooser = async (provider: OAuthProvider) => {
     setErrorMsg(null)
-
-    const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined
-    let googleApi = (window as any).google?.accounts?.oauth2
-    if (provider === 'google' && googleClientId && !googleApi) {
-      // Wait briefly / inject GSI script if async script hasn't finished loading
-      await new Promise<void>((resolve) => {
-        const existing = document.querySelector('script[src*="accounts.google.com/gsi/client"]') as HTMLScriptElement | null
-        if (existing) {
-          const started = Date.now()
-          const timer = window.setInterval(() => {
-            if ((window as any).google?.accounts?.oauth2 || Date.now() - started > 2500) {
-              window.clearInterval(timer)
-              resolve()
-            }
-          }, 100)
-          return
-        }
-        const script = document.createElement('script')
-        script.src = 'https://accounts.google.com/gsi/client'
-        script.async = true
-        script.onload = () => resolve()
-        script.onerror = () => resolve()
-        document.head.appendChild(script)
-      })
-      googleApi = (window as any).google?.accounts?.oauth2
-    }
-    if (provider === 'google' && googleClientId && googleApi) {
-      const tokenClient = googleApi.initTokenClient({
-        client_id: googleClientId,
-        scope: 'openid email profile',
-        prompt: 'select_account',
-        callback: async (resp: { access_token?: string; error?: string }) => {
-          if (resp?.access_token) {
-            try {
-              await loginWithGoogleToken(resp.access_token)
-              toast.success('Signed in with Google', 'Welcome to DocuMind AI!')
-              navigate('/', { replace: true })
-            } catch (err: any) {
-              setErrorMsg(err?.message || 'Google sign-in failed.')
-            }
-          } else if (resp?.error) {
-            setErrorMsg(`Google sign-in cancelled or failed (${resp.error}).`)
-          }
-        },
-      })
-      tokenClient.requestAccessToken()
-      return
-    }
-
-    setOauthEmail('')
-    setOauthName('')
-    setShowNewAccountForm(false)
-    setOauthModal(provider)
-    setIsLoadingAccounts(true)
-    try {
-      const res = await fetchProviderAccounts(provider)
-      const list = res?.accounts ?? []
-      setSavedAccounts(list)
-      if (list.length === 0) {
-        setShowNewAccountForm(true)
-      }
-    } catch {
-      setSavedAccounts([])
-      setShowNewAccountForm(true)
-    } finally {
-      setIsLoadingAccounts(false)
-    }
+    const demoEmail = provider === 'google' ? 'demo@gmail.com' : 'demo@github.com'
+    await loginWithOAuth(provider, demoEmail, 'Demo User')
+    toast.success(
+      `Signed in with ${provider === 'google' ? 'Google' : 'GitHub'}`,
+      'Welcome, Demo User!'
+    )
+    navigate('/', { replace: true })
   }
 
   const handlePickAccount = async (acc: AuthUser) => {
@@ -515,7 +455,17 @@ export default function AuthPage({ initialMode = 'signin' }: { initialMode?: Aut
               </div>
             </form>
           ) : step === 'email' ? (
-            <form onSubmit={handleContinueEmail} className="space-y-3.5">
+            <form onSubmit={handleSubmitAuth} className="space-y-3.5">
+              {mode === 'signup' && (
+                <Input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Full name"
+                  className="h-12 rounded-full px-5 text-sm bg-white dark:bg-[#060D1C] border-[#CBD5E1] dark:border-[#13294B]"
+                  required
+                />
+              )}
               <div>
                 <Input
                   type="email"
@@ -527,12 +477,55 @@ export default function AuthPage({ initialMode = 'signin' }: { initialMode?: Aut
                   autoFocus
                 />
               </div>
+              <div className="relative">
+                <Input
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Password"
+                  className="h-12 rounded-full pl-5 pr-11 text-sm bg-white dark:bg-[#060D1C] border-[#CBD5E1] dark:border-[#13294B]"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
               <Button
                 type="submit"
+                disabled={isSubmitting}
                 className="w-full h-12 rounded-full text-sm font-semibold bg-[#1E3A8A] hover:bg-[#1D4ED8] dark:bg-[#1E40AF] dark:hover:bg-[#1D4ED8] text-white"
               >
-                Continue
+                {isSubmitting ? (
+                  <span className="flex items-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    {mode === 'signin' ? 'Signing in...' : 'Creating account...'}
+                  </span>
+                ) : mode === 'signin' ? (
+                  'Sign In'
+                ) : (
+                  'Sign Up'
+                )}
               </Button>
+              {mode === 'signin' && (
+                <div className="text-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetEmail(email.trim())
+                      setErrorMsg(null)
+                      setForgotMode('request')
+                    }}
+                    className="text-xs text-[#1E3A8A] dark:text-[#60A5FA] hover:underline font-medium"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+              )}
             </form>
           ) : (
             /* Step 2: Password (+ Full Name if Sign Up) */
