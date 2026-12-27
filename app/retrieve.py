@@ -30,14 +30,7 @@ def safe_print(*args, **kwargs):
             pass
 
 
-@lru_cache(maxsize=None)
-def get_model():
-    from sentence_transformers import SentenceTransformer
-
-    try:
-        return SentenceTransformer("all-MiniLM-L6-v2", local_files_only=True)
-    except Exception:
-        return SentenceTransformer("all-MiniLM-L6-v2")
+from app.embed import get_model
 
 
 @lru_cache(maxsize=None)

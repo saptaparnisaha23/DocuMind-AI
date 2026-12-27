@@ -1,12 +1,51 @@
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 import chromadb
+import os
 from pathlib import Path
 from functools import lru_cache
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
+
+class _EmbeddingResult:
+    def __init__(self, data):
+        self._data = data
+
+    def tolist(self):
+        return self._data
+
+
+class _GeminiEmbeddingModel:
+    """Lightweight cloud embedding client (zero PyTorch/RAM overhead on Render 512MB)."""
+
+    def __init__(self, api_key: str):
+        from google import genai
+        self._client = genai.Client(api_key=api_key)
+
+    def encode(self, texts, batch_size: int = 50, show_progress_bar: bool = False):
+        is_single = isinstance(texts, str)
+        items = [texts] if is_single else list(texts)
+        if not items:
+            return _EmbeddingResult([])
+        vectors = []
+        step = min(batch_size, 50)
+        for i in range(0, len(items), step):
+            batch = items[i : i + step]
+            res = self._client.models.embed_content(
+                model="gemini-embedding-001",
+                contents=batch,
+            )
+            vectors.extend(list(emb.values) for emb in res.embeddings)
+        return _EmbeddingResult(vectors[0] if is_single else vectors)
+
+
 @lru_cache(maxsize=None)
 def get_model():
+    use_cloud = os.getenv("RENDER", "").lower() == "true" or os.getenv("USE_CLOUD_EMBEDDINGS", "").lower() in ("1", "true", "yes")
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if use_cloud and api_key:
+        return _GeminiEmbeddingModel(api_key)
+
     from sentence_transformers import SentenceTransformer
     try:
         return SentenceTransformer("all-MiniLM-L6-v2", local_files_only=True)
