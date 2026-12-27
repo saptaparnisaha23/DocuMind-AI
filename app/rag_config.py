@@ -17,9 +17,9 @@ class RAGConfig:
 
     # Adaptive Multi-Hop Settings
     max_hops: int = 2
-    max_subquestions: int = 4
-    max_total_chunks: int = 8
-    max_context_chars: int = 12000
+    max_subquestions: int = 5
+    max_total_chunks: int = 10
+    max_context_chars: int = 15000
     sufficiency_min_score: float = 0.42
 
     # Relevance & Deduplication Thresholds

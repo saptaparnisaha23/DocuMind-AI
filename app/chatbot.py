@@ -1577,16 +1577,22 @@ def _prepare_rag_context(session_id, question, document=None, documents=None, an
                 if not top_ranked:
                     top_ranked = mmr_ranked[:6]
             else:
-                # Select target candidate size based on intent
-                target_size = 6 if query_type in ("summary", "notes", "explanation") else 4
+                # Adaptive retrieval depth based on query complexity & type
+                _is_mh = 'sub_questions' in locals() and isinstance(sub_questions, list) and len(sub_questions) > 1
+                if _is_mh:
+                    target_size = 8
+                elif query_type in ("summary", "notes", "explanation", "formula", "numerical"):
+                    target_size = 6
+                else:
+                    target_size = 4
                 top_ranked = mmr_ranked[:target_size]
                 
             # Post-rerank relevance filter & near-duplicate removal (skip for multi-doc comparison)
             if len(comparison_docs) < 2 and top_ranked:
                 high_rel = [
                     c for c in top_ranked
-                    if (c.get("keyword_score", 0.0) >= 0.05 or c.get("semantic_score", 0.0) >= 0.42)
-                    and c.get("score", 0.0) >= 0.28
+                    if (c.get("keyword_score", 0.0) >= 0.05 or c.get("semantic_score", 0.0) >= 0.36)
+                    and c.get("score", 0.0) >= 0.25
                 ]
                 if high_rel:
                     top_ranked = high_rel

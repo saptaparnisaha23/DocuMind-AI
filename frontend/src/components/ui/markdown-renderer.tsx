@@ -216,8 +216,8 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, cla
         })
     }
     return content
-      .split(/(```[\s\S]*?```)/g)
-      .map((part) => (part.startsWith('```') ? part : cleanNonCodeSegment(part)))
+      .split(/(```[\s\S]*?```|`[^`\n]+`)/g)
+      .map((part) => (part.startsWith('```') || (part.startsWith('`') && part.endsWith('`')) ? part : cleanNonCodeSegment(part)))
       .join('')
   }, [content])
 
