@@ -136,6 +136,116 @@ def call_gemini_cascade_stream(prompt: str):
         raise RuntimeError(f"All streaming models failed: {last_err}") from last_err
 
 
+def detect_response_mode(question: str, query_type: str, intent: str) -> tuple[str, str]:
+    """
+    Detect explicit user verbosity and format constraints before generation.
+    Explicit user constraints (e.g. 'just formula', 'only answer', 'short', 'in detail')
+    override default tutoring verbosity and previous turn styles.
+    """
+    low_q = (question or "").lower().strip()
+    wants_detail = any(p in low_q for p in (
+        "in detail", "detailed", "elaborate", "deep dive", "in depth", "explain more",
+        "with example", "with an example", "step by step", "step-by-step", "teach me", "from scratch",
+    ))
+
+    # 1. Formula-only requests
+    formula_only_triggers = (
+        "just give me the formula", "just the formula", "just formula", "only the formula",
+        "only formula", "formula only", "give me the formula", "what is the formula",
+        "state the formula", "write the formula",
+    )
+    if (
+        (any(p in low_q for p in formula_only_triggers) or (
+            any(w in low_q for w in ("just", "only", "no explanation", "without explanation"))
+            and any(w in low_q for w in ("formula", "equation"))
+        ))
+        and not wants_detail
+        and "explain" not in low_q
+        and "derive" not in low_q
+    ):
+        return (
+            "formula_only",
+            "STRICT USER CONSTRAINT — FORMULA ONLY:\n"
+            "- Output ONLY the exact formula(s) in clean Unicode math (never raw LaTeX `$...$` or `\\frac`).\n"
+            "- Include a single compact `[Citation X]` at the end if the formula comes from the retrieved document.\n"
+            "- Do NOT include any introduction, variable definitions, mechanism explanation, complexity analysis, examples, or takeaways.\n"
+            "- This overrides any verbosity or style from earlier messages in Conversation History.",
+        )
+
+    # 2. Code-only requests
+    if any(w in low_q for w in ("just code", "only code", "code only", "just the code", "only the code")) and "explain" not in low_q:
+        return (
+            "code_only",
+            "STRICT USER CONSTRAINT — CODE ONLY:\n"
+            "- Output ONLY the requested code inside a fenced code block.\n"
+            "- Do NOT add introductory prose, line-by-line walkthroughs, or closing summaries.",
+        )
+
+    # 3. Direct-answer-only / no-explanation requests
+    if any(p in low_q for p in (
+        "only the final answer", "only final answer", "only the answer", "only answer",
+        "just the answer", "just answer", "no explanation", "without explanation",
+        "direct answer", "give only", "only give", "just give me the answer",
+    )) or (any(w in low_q for w in ("only", "just")) and "final answer" in low_q):
+        return (
+            "direct_only",
+            "STRICT USER CONSTRAINT — DIRECT ANSWER ONLY:\n"
+            "- Output ONLY the final answer in 1–2 direct sentences (or the final numeric value with units).\n"
+            "- Do NOT include any introduction, background, step-by-step derivation, or closing remarks.\n"
+            "- This overrides any verbosity or style from earlier messages in Conversation History.",
+        )
+
+    # 4. Step-by-step numerical / solution requests
+    if any(p in low_q for p in ("step by step", "step-by-step", "solve this", "solve the", "calculate ")):
+        return (
+            "step_by_step",
+            "USER RESPONSE MODE — STEP-BY-STEP SOLUTION:\n"
+            "- List given values with units, verify whether all required inputs are present, state the formula, show intermediate steps clearly, and state the final answer with units.",
+        )
+
+    # 5. Short / simplified / concise requests
+    if any(p in low_q for p in (
+        "short", "brief", "briefly", "concise", "in simple words", "simpler words",
+        "in 1 sentence", "in 2 sentences", "one line", "2 lines", "two lines", "tldr",
+    )) and not wants_detail:
+        return (
+            "short",
+            "STRICT USER CONSTRAINT — CONCISE / SHORT RESPONSE:\n"
+            "- Answer concisely in 2–5 sentences (or up to 4 short bullets) covering only essential points.\n"
+            "- Do NOT repeat previous explanations from Conversation History, and do NOT add filler introductions or exam takeaways.",
+        )
+
+    # 6. Definition requests ("What is X?")
+    if query_type == "definition" and not wants_detail:
+        return (
+            "definition",
+            "USER RESPONSE MODE — CONCISE DEFINITION:\n"
+            "- Start directly with a clear, technically accurate definition (2–4 sentences).\n"
+            "- Do NOT add unrequested sections, analogies, applications, or summary footers.",
+        )
+
+    # 7. Exam-style or explicitly detailed requests
+    if any(p in low_q for p in ("10 marks", "5 marks", "exam answer", "exam-style")):
+        return (
+            "exam_style",
+            "USER RESPONSE MODE — EXAM-STYLE ANSWER:\n"
+            "- Present a well-structured, thorough academic answer with clear headings, formulas, and concise examples.",
+        )
+
+    if wants_detail:
+        return (
+            "detailed",
+            "USER RESPONSE MODE — DETAILED EXPLANATION:\n"
+            "- Provide a thorough, well-structured explanation covering underlying mechanisms, key distinctions, and relevant examples/formulas from the document.",
+        )
+
+    return (
+        "standard",
+        "USER RESPONSE MODE — ADAPTIVE:\n"
+        "- Match response length and structure strictly to what the question asks. Answer every part directly without filler introductions or repetitive conclusions.",
+    )
+
+
 def fast_triage(history, question, documents_list):
     """
     Fast rule-based query classification. Runs in <1ms.
@@ -1805,17 +1915,21 @@ def _prepare_rag_context(session_id, question, document=None, documents=None, an
         if not conversation.strip():
             conversation = "(Start of conversation)"
 
-        # Diagram mode detection
+        response_mode, response_mode_instructions = detect_response_mode(question, query_type, intent)
+        is_minimal_mode = response_mode in ("formula_only", "direct_only", "code_only")
+
+        # Diagram mode detection (disabled for minimal single-output modes)
         diagram_keywords = {"graph", "figure", "flowchart", "architecture", "image", "table", "diagram"}
         has_diagram_keyword = any(word in question.lower() or word in rewritten_query.lower() for word in diagram_keywords)
         has_diagram_chunk = False
-        for item in selected_candidates:
-            doc_text = item["doc"].lower()
-            if any(word in doc_text for word in diagram_keywords):
-                has_diagram_chunk = True
-                break
-                
-        diagram_mode = has_diagram_keyword or has_diagram_chunk
+        if not is_minimal_mode:
+            for item in selected_candidates:
+                doc_text = item["doc"].lower()
+                if any(word in doc_text for word in diagram_keywords):
+                    has_diagram_chunk = True
+                    break
+
+        diagram_mode = (not is_minimal_mode) and (has_diagram_keyword or has_diagram_chunk)
         
         diagram_instructions = ""
         if diagram_mode:
@@ -1831,7 +1945,7 @@ def _prepare_rag_context(session_id, question, document=None, documents=None, an
             """
             
         simple_explanation_keywords = {"explain simply", "explain like i'm 10", "easy words", "simple explanation", "eli5", "analogy", "example", "simplification"}
-        is_simple_explanation = any(word in question.lower() for word in simple_explanation_keywords) or is_example_request
+        is_simple_explanation = (not is_minimal_mode) and (any(word in question.lower() for word in simple_explanation_keywords) or is_example_request)
         
         analogy_instructions = ""
         if is_simple_explanation:
@@ -1955,6 +2069,19 @@ def _prepare_rag_context(session_id, question, document=None, documents=None, an
 {sub_list}
         """
 
+        structure_rules = (
+            "1. **STRICT MINIMAL OUTPUT**: Follow the STRICT USER CONSTRAINT above literally. "
+            "Do NOT add introductions, variable definitions, 'How it works', 'Practical takeaways', analogies, or summaries."
+            if is_minimal_mode
+            else """1. **INTENT-DRIVEN DEPTH (NO FORCED BOILERPLATE)**:
+           - Adapt depth strictly to the user's request (`definition`, `short`, `standard`, `detailed`, `step_by_step`, `exam_style`).
+           - NEVER force a boilerplate template ("Overview -> How It Works -> Formulas -> Practical Application -> Summary").
+           - NEVER open with filler like "To understand this concept, let us first explore..." and NEVER repeat explanations already given in the preceding turn unless asked.
+           - **Explanation / Teaching**: Explain *what* and *why* clearly in plain language with technical accuracy; include worked examples only when asked or when solving a problem.
+           - **Comparison**: Use a clean Markdown comparison table (escaping any `|` inside cells as `\\|`) followed by key differences.
+           - **Formulas**: Use clean Unicode math (e.g., **x² + y² = z²**, **QKᵀ / √dₖ** — NEVER raw LaTeX `$...$`, `\\frac`, `\\text`)."""
+        )
+
         prompt = f"""
         You are DocuMind-AI, a knowledgeable, professional document-intelligence assistant.
         Your goal is to understand what the user is actually asking and write a clear, accurate, well-reasoned response tailored specifically to that question.
@@ -1968,6 +2095,7 @@ def _prepare_rag_context(session_id, question, document=None, documents=None, an
         Student's Question:
         {question}
 
+        {response_mode_instructions}
         {diagram_instructions}
         {analogy_instructions}
         {exhaustive_instructions}
@@ -1991,30 +2119,13 @@ def _prepare_rag_context(session_id, question, document=None, documents=None, an
         - **Case D (Insufficient evidence in both)**: State the limitation clearly instead of guessing.
         - **Strict Topic Focus**: Ignore any retrieved chunk that is off-topic or from an unrelated document that merely shares a keyword. Never mix unrelated sections into the answer.
 
-        ADAPTIVE TEACHING, STRUCTURE & FORMATTING RULES:
-        1. **TEACH LIKE A PATIENT, EFFECTIVE TUTOR (WHY BEFORE WHAT)**:
-           - Do NOT act like a textbook copier that dumps disconnected definitions and formulas.
-           - **Intuition & Reasoning First**: Whenever you explain a concept, formula, or rule, explain *what* it means in plain language, *why* it exists or works that way (the underlying logic), and *when* to apply it—before or alongside introducing formal notation.
-           - Explain every technical term and every formula variable in simple words when first used.
-           - Connect related concepts instead of treating them as isolated facts, and highlight common mistakes or points of confusion when genuinely helpful.
-        2. **NO FIXED TEMPLATE**: NEVER force a repetitive boilerplate structure such as "Overview & Definition -> How It Works -> Key Formulas -> Practical Application -> Summary". Adapt depth and structure to the user's request:
-           - **"What is X?" (Definition)**: Direct, clear definition in plain prose, brief intuition on why it matters, and an example only if helpful.
-           - **"Explain X" / "Teach me X" (Progressive Teaching)**: Move naturally from (a) plain-language meaning & why it is needed -> (b) intuitive real-world example -> (c) underlying mechanism & formula/variables -> (d) step-by-step worked example -> (e) how to recognize when to apply it vs. easily confused concepts.
-           - **"Explain in detail"**: Deeper coverage of mechanisms, formulas, worked examples, edge cases, and limitations.
-           - **"Explain simply"**: Accessible everyday language and clear intuition without omitting core technical accuracy.
-           - **"Revision notes" / "Key Topics" / "Flashcards" / "Quiz"**: Concise, high-yield structured points (for Flashcards: clear Question/Term -> Answer + brief intuitive *why*; for Quiz: clear questions + verified explanations).
-           - **Code Explanation**: Preserve the original code inside a fenced code block (e.g. ```python), explain its overall purpose first, then walk through it line-by-line, describe execution flow, and show expected output.
-           - **Formula-Based**: Explain the intuition/logic behind the formula first, display the complete formula cleanly in readable Unicode math (e.g., **x² + y² = z²**, **Δy / Δx** — NEVER raw LaTeX `$...$`, `\frac`, `\text`, or `^`/`_`), define every variable, explain when it applies, and demonstrate a worked numerical example.
-           - **Numerical & Problem-Solving**: Follow a clear sequence inline (`1. **Problem & Goal:** ...`, `2. **Given Values & Assumptions:** ...`, `3. **Concept & Why It Applies:** ...`, `4. **Step-by-Step Calculation:** ...`, `5. **Final Answer:** ...` with units, plus how to recognize similar problems). Explicitly state any boundary/batch assumptions when applicable.
-           - **Technical & Conceptual Accuracy**: Accurately distinguish closely related concepts (what they share, what differs, *why* the difference matters in practice, and how to choose between them in scenario questions).
-           - **Comparison / Differences (and Analyze & Compare)**: Identify what is being compared, use a clean Markdown table (escaping any `|` inside cells as `\|`) when structured comparison helps, explain *why* the differences matter, any contradictions or missing coverage, and practical selection criteria. Cite each source independently (`[Citation X]`).
-           - **Advantages & Disadvantages / Scenario / Process / Multi-Part**: Answer every requested part or step in order directly.
-        3. **Clean Professional Prose**:
+        ADAPTIVE STRUCTURE & FORMATTING RULES:
+        {structure_rules}
+        2. **Clean Professional Prose**:
            - NEVER use emojis or decorative icons (no 📘, 🧠, ⚙️, 🛠️, 📝, 📌, 📚, 🤖, 💡).
-           - NEVER emit raw or malformed Markdown (always leave a space after `###`, e.g., `### Heading`, and keep `1. **Label:**` on the same line).
+           - NEVER emit raw or malformed Markdown (always leave a space after `###`, e.g., `### Heading`).
            - Separate paragraphs, headings, lists, and code blocks with blank lines.
-           - Do NOT repeat the same explanation across sections, and do NOT append an unnecessary "Summary" or "Key Takeaway" footer when the answer is already complete.
-           - Use **bold** selectively for key terms, not excessively.
+           - Do NOT repeat the same explanation across sections, and do NOT append an unnecessary "Summary" or "Key Takeaway" footer.
         """
 
         t_pre_gen = time.time()
