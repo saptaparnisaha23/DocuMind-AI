@@ -70,9 +70,12 @@ def call_gemini_cascade(prompt: str) -> str | None:
     Cascades on 429/404/Quota errors to guarantee fast response without timing out.
     """
     models_to_try = [
-        "gemini-flash-lite-latest",
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-2.0-flash",
+        "gemini-2.0-flash-lite",
         "gemini-flash-latest",
-        "gemini-3.8-flash",
+        "gemini-flash-lite-latest",
     ]
     for model_name in models_to_try:
         try:
@@ -95,9 +98,12 @@ def call_gemini_cascade_stream(prompt: str):
     Raises RuntimeError if a stream fails or truncates mid-generation so callers never emit partial data as complete.
     """
     models_to_try = [
-        "gemini-flash-lite-latest",
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-2.0-flash",
+        "gemini-2.0-flash-lite",
         "gemini-flash-latest",
-        "gemini-3.8-flash",
+        "gemini-flash-lite-latest",
     ]
     last_err = None
     for model_name in models_to_try:
@@ -2043,6 +2049,21 @@ def ask_question_stream(session_id, question, document=None, documents=None, req
         stream_error = str(err)
 
     if stream_error:
+        if not chunks and ctx.get("selected_candidates"):
+            # All Gemini models hit rate/quota limits before streaming started:
+            # return grounded retrieved evidence gracefully instead of raw 429 JSON.
+            final = _finalize_rag_answer(raw_answer=None, **ctx)
+            yield {"type": "token", "request_id": request_id, "text": final.get("answer", "")}
+            yield {
+                "type": "done",
+                "request_id": request_id,
+                "answer": final.get("answer", ""),
+                "sources": final.get("sources", []),
+                "confidence": final.get("confidence", 0),
+                "response_time": final.get("response_time", "0.5 sec"),
+            }
+            return
+
         yield {
             "type": "error",
             "request_id": request_id,
