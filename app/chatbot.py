@@ -146,7 +146,7 @@ def fast_triage(history, question, documents_list):
     query_type = "general"
     if any(w in low_q for w in ("compare", "difference", "differences", "vs", "versus", "distinguish")):
         query_type = "comparison"
-    elif any(w in low_q for w in ("summarize", "summary", "overview", "synopsis", "outline")):
+    elif any(w in low_q for w in ("summarize", "summarise", "summerize", "sumarize", "summary", "overview", "synopsis", "outline")):
         query_type = "summary"
     elif any(w in low_q for w in ("flashcard", "flashcards", "revision notes", "study notes", "key points", "takeaways", "key topics")):
         query_type = "notes"
@@ -177,7 +177,7 @@ def fast_triage(history, question, documents_list):
     has_follow_up_signal = has_anaphora or has_recall_phrase or has_short_this
     
     doc_task_triggers = {
-        "summarize", "summary", "notes", "mcq", "quiz", "exam", "syllabus",
+        "summarize", "summarise", "summerize", "sumarize", "summary", "notes", "mcq", "quiz", "exam", "syllabus",
         "flashcard", "flashcards", "key topics", "main concepts", "in simple terms",
         "explain simply", "core concepts", "key concepts", "core definitions",
     }
@@ -1596,7 +1596,7 @@ def _prepare_rag_context(session_id, question, document=None, documents=None, an
 
         # Summary, Multi-Category, and Practice-Question Task Detection
         low_q = question.lower()
-        summary_keywords = {"summarize", "summary", "overview", "synopsis", "key takeaways", "outline", "notes", "brief"}
+        summary_keywords = {"summarize", "summarise", "summerize", "sumarize", "summary", "overview", "synopsis", "key takeaways", "outline", "notes", "brief"}
         is_multi_category_request = any(
             p in low_q for p in (
                 "each type", "each different type", "each category", "every concept",
@@ -1612,10 +1612,16 @@ def _prepare_rag_context(session_id, question, document=None, documents=None, an
                 "only questions", "actually present in"
             )
         )
+        is_full_doc_summary = (
+            query_type == "summary"
+            and len(comparison_docs) < 2
+            and not re.search(r'\b(?:unit|chapter|section|page|question|topic)\s+\w+', low_q)
+        )
         is_exhaustive_request = (
             any(p in low_q for p in ("all formula", "all the formula", "every formula", "all units", "entire document", "complete formula", "explain all"))
             or is_multi_category_request
             or is_practice_request
+            or is_full_doc_summary
         )
         is_summary_request = query_type in ("summary", "notes") or intent == "Document Task" or is_exhaustive_request or any(w in low_q for w in summary_keywords)
 
