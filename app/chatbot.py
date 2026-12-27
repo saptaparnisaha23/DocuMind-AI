@@ -1084,10 +1084,12 @@ def _prepare_rag_context(session_id, question, document=None, documents=None, an
         if not comparison_docs and intent == "Follow-up" and len(retrieval_mem.get("compared_documents", [])) >= 2:
             comparison_docs = retrieval_mem["compared_documents"]
 
-        if (query_type == "comparison" or "compare" in question.lower() or "difference" in question.lower() or "change" in question.lower()):
-            if document and document not in comparison_docs:
-                comparison_docs.append(document)
-            if len(comparison_docs) < 2:
+        # Only auto-expand comparison_docs to multiple workspace files when no single document is scoped
+        is_single_doc_scoped = bool(document) or (isinstance(documents, list) and len(documents) == 1)
+        if not is_single_doc_scoped and not documents and (
+            query_type == "comparison" or "compare" in question.lower() or "difference" in question.lower() or "change" in question.lower()
+        ):
+            if analysis_mode and len(comparison_docs) < 2:
                 for doc_name in documents_list:
                     if doc_name not in comparison_docs:
                         comparison_docs.append(doc_name)
