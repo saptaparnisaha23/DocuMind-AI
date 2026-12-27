@@ -267,7 +267,7 @@ def classify_and_decompose_query(
     q = (rewritten_query or question).strip()
     low_q = q.lower()
 
-    if query_type == "comparison":
+    if query_type == "comparison" or any(k in low_q for k in (" vs ", " vs. ", " versus ", "difference between ", "compare ")):
         mode = "comparative"
     elif any(k in low_q for k in ("relate", "relationship", "impact", "affect", "combine", "trade-off", "why does", "how does")):
         mode = "analytical"
@@ -280,9 +280,22 @@ def classify_and_decompose_query(
     else:
         return "single_hop", [q]
 
+    # Decompose comparative / versus queries into both distinct concepts + original query
+    vs_match = re.search(
+        r'(?:difference\s+between|compare|distinguish\s+between)?\s*([^?.:;]{3,80}?)\s+(?:vs\.?|versus|and|compared\s+to)\s+([^?.:;]{3,80})',
+        q,
+        flags=re.IGNORECASE,
+    ) if mode == "comparative" else None
+
     # Split into clean sub-questions
     raw_parts = re.split(r'\?\s+|;\s+|\band\s+(?=(?:how|what|why|when|where|which|explain|calculate|compare|describe)\b)|\bas well as\b|\balong with\b', q, flags=re.IGNORECASE)
     sub_qs = [p.strip(" ?.,") for p in raw_parts if len(p.strip()) >= 8]
+
+    if vs_match and len(sub_qs) <= 1:
+        left = re.sub(r'^(?:what\s+is\s+the\s+|explain\s+the\s+|compare\s+|difference\s+between\s+)', '', vs_match.group(1), flags=re.IGNORECASE).strip(" ?.,")
+        right = vs_match.group(2).strip(" ?.,")
+        if len(left) >= 3 and len(right) >= 3:
+            sub_qs = [left, right]
 
     if len(sub_qs) <= 1 and " and " in low_q and len(q.split()) >= 10:
         idx = low_q.find(" and ")
@@ -1392,7 +1405,8 @@ def _prepare_rag_context(session_id, question, document=None, documents=None, an
                         retrieval_mode, sub_questions = classify_and_decompose_query(
                             question, normalized_search_query, query_type, intent
                         )
-                        if retrieval_mode in ("multi_hop", "analytical") and len(sub_questions) > 1:
+                        subq_coverage = {}
+                        if retrieval_mode in ("multi_hop", "analytical", "comparative") and len(sub_questions) > 1:
                             mh_res = retrieve_multihop(
                                 question=normalized_search_query,
                                 sub_questions=sub_questions,
@@ -1403,6 +1417,7 @@ def _prepare_rag_context(session_id, question, document=None, documents=None, an
                             raw_documents = mh_res.get("documents", [[]])[0]
                             raw_metadatas = mh_res.get("metadatas", [[]])[0]
                             raw_distances = mh_res.get("distances", [[]])[0]
+                            subq_coverage = mh_res.get("subq_coverage", {})
                         else:
                             results = retrieve_chunks(
                                 question=normalized_search_query,
@@ -1913,13 +1928,23 @@ def _prepare_rag_context(session_id, question, document=None, documents=None, an
         multihop_instructions = ""
         try:
             _mh_subs = sub_questions if 'sub_questions' in locals() and isinstance(sub_questions, list) else []
+            _mh_cov = subq_coverage if 'subq_coverage' in locals() and isinstance(subq_coverage, dict) else {}
         except Exception:
             _mh_subs = []
+            _mh_cov = {}
         if has_doc_context and len(_mh_subs) > 1:
-            sub_list = "\n".join(f"        - {sq}" for sq in _mh_subs[:4])
+            sub_lines = []
+            for sq in _mh_subs[:4]:
+                cov_score = _mh_cov.get(sq)
+                if cov_score is not None:
+                    status = "Supported in retrieved chunks" if cov_score >= DEFAULT_RAG_CONFIG.sufficiency_min_score else "Limited/missing in retrieved chunks (do not fabricate)"
+                    sub_lines.append(f"        - {sq} [{status}]")
+                else:
+                    sub_lines.append(f"        - {sq}")
+            sub_list = "\n".join(sub_lines)
             multihop_instructions = f"""
-        MULTI-HOP REASONING PLAN:
-        Address each sub-requirement below using evidence from the corresponding retrieved passages, connect the evidence logically, cite each supporting passage with `[Citation X]`, and distinguish direct document statements from your synthesized conclusion or supplementary knowledge:
+        MULTI-HOP REASONING & COMPLETENESS PLAN:
+        Address every sub-requirement below, connect the evidence logically without repeating the same explanation across sections, cite each supporting passage `[Citation X]` close to the claim it supports, and explicitly note if any sub-requirement lacks sufficient evidence in the uploaded documents:
 {sub_list}
         """
 
@@ -1950,10 +1975,12 @@ def _prepare_rag_context(session_id, question, document=None, documents=None, an
         2. **Reasonable inference**: Conclusions obtained by connecting multiple pieces of evidence from the document → present as synthesis/inference (e.g., "Based on these sections..."), not as a direct statement from the document, and cite the contributing chunks `[Citation X]`.
         3. **Supplementary general knowledge**: Helpful conceptual or implementation details NOT present in the uploaded document → introduce naturally with wording such as `**Additional explanation:**` or `For further understanding:`, and **NEVER** attach `[Citation X]` to supplementary general-knowledge statements.
 
-        - **Prevent Unsupported Implementation Details**: If a document mentions a technology or technique (e.g., "re-ranking", "fine-tuning", "authentication") without specifying its internal algorithm or architecture, do NOT claim the document specifies those details.
-        - **Case A (Document covers the question)**: Prioritize uploaded document evidence. Synthesize naturally in your own words with `[Citation X]` at the end of supporting sentences/paragraphs.
+        - **Technical Precision (No Misleading Simplification)**: Preserve exact technical distinctions between related concepts (e.g., training vs. inference, parallel masked execution vs. sequential autoregressive generation, raw vs. scaled vs. normalized/softmax values, full vs. partial/head-only updates, input embeddings vs. contextualized hidden states, encoder self-attention vs. decoder masked self-attention vs. cross-attention). Never merge distinct mechanisms into one vague statement.
+        - **Numerical & Mathematical Sufficiency**: For calculations, (1) list all given values with units, (2) check whether ALL required inputs are present—if any required input is missing (e.g., computing a full distribution from a single score), explicitly state what is missing and why the full calculation cannot be completed instead of guessing, (3) state the formula and why it applies, show step-by-step math, and verify the result.
+        - **Prevent Unsupported Implementation Details**: If a document mentions a technology or technique without specifying its internal algorithm or architecture, do NOT claim the document specifies those details.
+        - **Case A (Document covers the question)**: Prioritize uploaded document evidence. Synthesize naturally in your own words with `[Citation X]` placed close to the specific claim it supports (avoid repeating identical page citations unnecessarily).
         - **Case B (Document has partial or outline-only information)**: Present what the document explicitly states first with `[Citation X]`, note briefly if the document does not elaborate further, and then provide any helpful supplementary explanation clearly separated without `[Citation X]`.
-        - **Case C (Document does not contain the answer)**: If reliable general knowledge can answer safely, state upfront that the uploaded documents do not cover this and provide the general-knowledge explanation without inventing citations.
+        - **Case C (Document does not contain the answer)**: State clearly upfront that the uploaded documents do not contain the answer, provide reliable general knowledge when appropriate, and NEVER invent or imply document citations.
         - **Case D (Insufficient evidence in both)**: State the limitation clearly instead of guessing.
         - **Strict Topic Focus**: Ignore any retrieved chunk that is off-topic or from an unrelated document that merely shares a keyword. Never mix unrelated sections into the answer.
 

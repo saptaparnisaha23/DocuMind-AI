@@ -389,7 +389,27 @@ def retrieve_multihop(
             hops_executed = 2
             _run_hop(weak_subqs[:2], hop_num=2)
 
-    unified = rerank_candidates(question, list(chunk_map.values()), config=config)[: config.max_total_chunks]
+    reranked_all = rerank_candidates(question, list(chunk_map.values()), config=config)
+
+    # Guarantee each sub-question's best supporting chunk is represented before global truncation
+    unified: list[dict] = []
+    seen_unified: set[str] = set()
+    for sq in queries:
+        best_for_sq = next(
+            (c for c in reranked_all if sq in c.get("matched_subquestions", []) and c["id"] not in seen_unified),
+            None,
+        )
+        if best_for_sq and len(unified) < config.max_total_chunks:
+            unified.append(best_for_sq)
+            seen_unified.add(best_for_sq["id"])
+
+    for c in reranked_all:
+        if len(unified) >= config.max_total_chunks:
+            break
+        if c["id"] not in seen_unified:
+            unified.append(c)
+            seen_unified.add(c["id"])
+
     safe_print(
         f"[Multi-Hop Retrieval] Queries={len(queries)} | Hops={hops_executed} | "
         f"Unique Chunks={len(chunk_map)} -> Selected={len(unified)}"
@@ -401,5 +421,6 @@ def retrieve_multihop(
         "distances": [[c["distance"] for c in unified]],
         "hops": hops_executed,
         "sub_questions": queries,
+        "subq_coverage": subq_best_score,
         "matched_subquestions": [c.get("matched_subquestions", []) for c in unified],
     }
