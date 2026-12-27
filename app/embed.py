@@ -52,9 +52,12 @@ def get_model():
     except Exception:
         return SentenceTransformer("all-MiniLM-L6-v2")
 
+from app.storage import CHROMA_DIR
+
+
 @lru_cache(maxsize=None)
 def get_chroma_client():
-    return chromadb.PersistentClient(path=str(PROJECT_ROOT / "chroma_db"))
+    return chromadb.PersistentClient(path=str(CHROMA_DIR))
 
 def get_chroma_collection():
     return get_chroma_client().get_or_create_collection("documind_ai")

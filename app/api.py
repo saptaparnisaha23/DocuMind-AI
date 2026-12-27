@@ -1,4 +1,5 @@
 import sys
+import os
 import time
 from datetime import datetime
 
@@ -24,7 +25,8 @@ from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from app.database import initialize_database
+from app.database import initialize_database, get_conversation_documents
+from app.storage import DATA_DIR, DB_PATH, CHROMA_DIR, UPLOADS_DIR, s3_is_configured
 
 from app.chatbot import ask_question, ask_question_stream
 from app.document_routes import router as document_router
@@ -58,6 +60,24 @@ app.add_middleware(
 initialize_database()
 app.openai_version="3.0.3"
 
+
+def log_startup_validation():
+    is_render = os.getenv("RENDER", "").lower() == "true"
+    use_cloud_emb = is_render or os.getenv("USE_CLOUD_EMBEDDINGS", "").lower() in ("1", "true", "yes")
+    has_gemini = bool(os.getenv("GEMINI_API_KEY", "").strip())
+    safe_print("\n=== DocuMind-AI Production & Storage Validation ===")
+    safe_print(f"  DATA_DIR          : {DATA_DIR}")
+    safe_print(f"  DB_PATH           : {DB_PATH}")
+    safe_print(f"  CHROMA_DIR        : {CHROMA_DIR}")
+    safe_print(f"  UPLOADS_DIR       : {UPLOADS_DIR}")
+    safe_print(f"  Object Storage S3 : {'ENABLED' if s3_is_configured() else 'DISABLED (local/disk only)'}")
+    safe_print(f"  Embedding Backend : {'gemini-embedding-001 (cloud)' if (use_cloud_emb and has_gemini) else 'all-MiniLM-L6-v2 (local)'}")
+    safe_print(f"  GEMINI_API_KEY    : {'CONFIGURED' if has_gemini else 'MISSING!'}")
+    safe_print("===================================================\n")
+
+
+log_startup_validation()
+
 # Auto-ingest any existing documents in uploads/ directory that are not yet indexed in ChromaDB
 def sync_uploaded_documents():
     try:
@@ -73,9 +93,8 @@ def sync_uploaded_documents():
         except Exception:
             pass
 
-        uploads_dir = Path(__file__).resolve().parent.parent / "uploads"
-        if uploads_dir.exists():
-            for file_path in uploads_dir.glob("*.*"):
+        if UPLOADS_DIR.exists():
+            for file_path in UPLOADS_DIR.glob("*.*"):
                 if file_path.is_file() and file_path.name not in existing:
                     try:
                         print(f"Auto-ingesting existing uploaded file: {file_path.name}")
@@ -166,7 +185,8 @@ def load_chat(session_id: str):
 
     return {
         "success": True,
-        "messages": history
+        "messages": history,
+        "documents": get_conversation_documents(session_id),
     }
 @app.post("/ask")
 def ask(data: QuestionRequest):

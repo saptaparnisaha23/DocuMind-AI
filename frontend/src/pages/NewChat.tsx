@@ -185,6 +185,9 @@ export default function NewChat() {
           }
         })
         setMessages(loadedMsgs)
+        if (!paramCollectionId && res.documents && res.documents.length > 0) {
+          selectAllDocs(res.documents)
+        }
       } else if (isMounted && (!res.messages || res.messages.length === 0)) {
         setMessages((prev) => (prev.length > 0 ? prev : []))
       }

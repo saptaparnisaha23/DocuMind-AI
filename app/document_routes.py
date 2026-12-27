@@ -10,7 +10,8 @@ from pydantic import WithJsonSchema
 
 from app.ingest import ingest_document, ingest_pdf
 from app.embed import delete_document, reset_collection
-from app.database import delete_document_metadata, get_connection
+from app.database import delete_document_metadata, get_connection, get_document_storage_key
+from app.storage import UPLOADS_DIR, save_uploaded_file, ensure_local_file, delete_stored_file
 from services.document_parser import SUPPORTED_EXTENSIONS
 
 router = APIRouter(
@@ -18,9 +19,7 @@ router = APIRouter(
     tags=["Documents"]
 )
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-UPLOAD_FOLDER = PROJECT_ROOT / "uploads"
-UPLOAD_FOLDER.mkdir(exist_ok=True)
+UPLOAD_FOLDER = UPLOADS_DIR
 
 # Force Swagger to show file picker
 UploadFileBinary = Annotated[
@@ -52,14 +51,14 @@ async def upload_documents(
                 detail=f"Unsupported file type for '{filename}'. Allowed extensions: {allowed}"
             )
 
-        save_path = UPLOAD_FOLDER / filename
+        save_path = UPLOAD_FOLDER / Path(filename).name
+        storage_key = None
         start_time = time.time()
 
         try:
-            with open(save_path, "wb") as buffer:
-                shutil.copyfileobj(file.file, buffer)
+            save_path, storage_key = save_uploaded_file(filename, file.file)
 
-            result = ingest_document(save_path)
+            result = ingest_document(save_path, storage_key=storage_key)
             processing_time = round(time.time() - start_time, 3)
 
             # Ensure expected metadata fields are present in response
@@ -73,15 +72,13 @@ async def upload_documents(
 
         except (ValueError, FileNotFoundError, ImportError) as err:
             # Cleanup saved file if parsing failed
-            if save_path.exists():
-                save_path.unlink()
+            delete_stored_file(filename, storage_key)
             raise HTTPException(
                 status_code=400,
                 detail=f"Failed to process '{filename}': {str(err)}"
             )
         except Exception as err:
-            if save_path.exists():
-                save_path.unlink()
+            delete_stored_file(filename, storage_key)
             raise HTTPException(
                 status_code=400,
                 detail=f"An unexpected error occurred while processing '{filename}': {str(err)}"
@@ -101,12 +98,10 @@ def get_document_file(filename: str):
     """
     from urllib.parse import unquote
     unquoted = unquote(filename)
-    file_path = UPLOAD_FOLDER / unquoted
+    storage_key = get_document_storage_key(unquoted) or get_document_storage_key(filename)
+    file_path = ensure_local_file(unquoted, storage_key) or ensure_local_file(filename, storage_key)
 
-    if not file_path.exists():
-        file_path = UPLOAD_FOLDER / filename
-
-    if not file_path.exists():
+    if not file_path or not file_path.exists():
         # Try matching filename with spaces or underscores
         candidates = [
             f for f in UPLOAD_FOLDER.iterdir()
@@ -205,16 +200,17 @@ def delete_document_route(filename: str):
     """
     Delete a document from uploads and ChromaDB.
     """
+    storage_key = get_document_storage_key(filename)
     file_path = UPLOAD_FOLDER / filename
 
-    if not file_path.exists():
+    if not file_path.exists() and not storage_key:
         raise HTTPException(
             status_code=404,
             detail="Document not found."
         )
 
-    # Delete file
-    file_path.unlink()
+    # Delete file locally & from S3 if configured
+    delete_stored_file(filename, storage_key)
 
     # Delete embeddings from ChromaDB
     delete_document(filename)
@@ -246,6 +242,7 @@ def delete_all_documents_route():
     cursor = conn.cursor()
     cursor.execute("DELETE FROM documents")
     cursor.execute("DELETE FROM collection_documents")
+    cursor.execute("DELETE FROM conversation_documents")
     conn.commit()
     conn.close()
 

@@ -33,9 +33,12 @@ def safe_print(*args, **kwargs):
 from app.embed import get_model
 
 
+from app.storage import CHROMA_DIR
+
+
 @lru_cache(maxsize=None)
 def get_chroma_client():
-    return chromadb.PersistentClient(path=str(PROJECT_ROOT / "chroma_db"))
+    return chromadb.PersistentClient(path=str(CHROMA_DIR))
 
 
 def get_chroma_collection():

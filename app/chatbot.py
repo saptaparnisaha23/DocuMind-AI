@@ -19,6 +19,7 @@ from app.memory import (
 from app.database import (
     collection_exists,
     get_collection_documents,
+    link_conversation_documents,
     register_collection_session,
 )
 
@@ -2403,6 +2404,11 @@ def _finalize_rag_answer(
     full_content = clean_answer + "||CITATIONS||" + citations_str + "||DEBUG||" + debug_str
 
     last_doc_names = list(set(src["document"] for src in formatted_sources if "document" in src))
+    linked_docs = [document] if document else (list(documents) if documents else last_doc_names)
+    try:
+        link_conversation_documents(session_id, linked_docs)
+    except Exception:
+        pass
     retrieval_mem["compared_documents"] = comparison_docs if len(comparison_docs) >= 2 else []
     retrieval_mem["documents"] = last_doc_names
     retrieval_mem["topic"] = active_topic

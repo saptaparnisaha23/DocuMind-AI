@@ -2,8 +2,10 @@ import sqlite3
 from pathlib import Path
 from functools import lru_cache
 
+from app.storage import DB_PATH
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DB_NAME = str(PROJECT_ROOT / "documind.db")
+DB_NAME = str(DB_PATH)
 
 
 def get_connection():
@@ -50,6 +52,9 @@ def initialize_database():
         ("page_count", "INTEGER DEFAULT 0"),
         ("slide_count", "INTEGER DEFAULT 0"),
         ("document_id", "TEXT"),
+        ("storage_key", "TEXT"),
+        ("indexing_status", "TEXT DEFAULT 'completed'"),
+        ("error_message", "TEXT"),
     ]
     for col_name, col_def in columns_to_add:
         if col_name not in existing_cols:
@@ -100,9 +105,19 @@ def initialize_database():
         )
     """)
 
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS conversation_documents (
+            session_id TEXT NOT NULL,
+            document_filename TEXT NOT NULL,
+            added_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (session_id, document_filename)
+        )
+    """)
+
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_col_docs_cid ON collection_documents(collection_id)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_col_docs_fn ON collection_documents(document_filename)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_col_sess_cid ON collection_sessions(collection_id)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_conv_docs_sid ON conversation_documents(session_id)")
 
     conn.commit()
     conn.close()
@@ -122,14 +137,39 @@ def update_chat_title(session_id, title):
     conn.close()
 
 
-def add_document(filename, chunks, extension=None, file_size=0, page_count=0, slide_count=0, document_id=None):
+def add_document(
+    filename,
+    chunks,
+    extension=None,
+    file_size=0,
+    page_count=0,
+    slide_count=0,
+    document_id=None,
+    storage_key=None,
+    indexing_status="completed",
+    error_message=None,
+):
     conn = get_connection()
     cursor = conn.cursor()
 
     cursor.execute("""
-        INSERT OR REPLACE INTO documents(filename, chunks, extension, file_size, page_count, slide_count, document_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-    """, (filename, chunks, extension, file_size, page_count, slide_count, document_id))
+        INSERT OR REPLACE INTO documents(
+            filename, chunks, extension, file_size, page_count, slide_count,
+            document_id, storage_key, indexing_status, error_message
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        filename,
+        chunks,
+        extension,
+        file_size,
+        page_count,
+        slide_count,
+        document_id,
+        storage_key,
+        indexing_status,
+        error_message,
+    ))
 
     conn.commit()
     conn.close()
@@ -140,7 +180,8 @@ def get_documents():
     cursor = conn.cursor()
 
     cursor.execute("""
-        SELECT id, filename, extension, file_size, page_count, slide_count, chunks, document_id, uploaded_at
+        SELECT id, filename, extension, file_size, page_count, slide_count, chunks,
+               document_id, storage_key, indexing_status, error_message, uploaded_at
         FROM documents
         ORDER BY uploaded_at DESC
     """)
@@ -151,22 +192,54 @@ def get_documents():
     return [dict(row) for row in rows]
 
 
+def get_document_storage_key(filename: str) -> str | None:
+    conn = get_connection()
+    cursor = conn.cursor()
+    row = cursor.execute("SELECT storage_key FROM documents WHERE filename = ?", (filename,)).fetchone()
+    conn.close()
+    return row["storage_key"] if row and row["storage_key"] else None
+
 
 def delete_document_metadata(filename):
     conn = get_connection()
     cursor = conn.cursor()
 
-    cursor.execute(
-        "DELETE FROM documents WHERE filename=?",
-        (filename,)
-    )
-    cursor.execute(
-        "DELETE FROM collection_documents WHERE document_filename=?",
-        (filename,)
-    )
+    cursor.execute("DELETE FROM documents WHERE filename=?", (filename,))
+    cursor.execute("DELETE FROM collection_documents WHERE document_filename=?", (filename,))
+    cursor.execute("DELETE FROM conversation_documents WHERE document_filename=?", (filename,))
 
     conn.commit()
     conn.close()
+
+
+def link_conversation_documents(session_id: str, filenames: list[str] | None):
+    if not session_id or not filenames:
+        return
+    clean = [f.strip() for f in dict.fromkeys(filenames) if f and f.strip()]
+    if not clean:
+        return
+    conn = get_connection()
+    cursor = conn.cursor()
+    for fn in clean:
+        cursor.execute(
+            "INSERT OR IGNORE INTO conversation_documents (session_id, document_filename) VALUES (?, ?)",
+            (session_id, fn),
+        )
+    conn.commit()
+    conn.close()
+
+
+def get_conversation_documents(session_id: str) -> list[str]:
+    if not session_id:
+        return []
+    conn = get_connection()
+    cursor = conn.cursor()
+    rows = cursor.execute(
+        "SELECT document_filename FROM conversation_documents WHERE session_id = ? ORDER BY added_at ASC",
+        (session_id,),
+    ).fetchall()
+    conn.close()
+    return [r["document_filename"] for r in rows]
 
 
 def get_collection_documents(collection_id: str) -> list[str]:

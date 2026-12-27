@@ -14,11 +14,10 @@ from pydantic import BaseModel
 
 from app.database import get_connection
 from app.ingest import ingest_document
+from app.storage import UPLOADS_DIR, save_uploaded_file
 from services.document_parser import SUPPORTED_EXTENSIONS
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-UPLOAD_FOLDER = PROJECT_ROOT / "uploads"
-UPLOAD_FOLDER.mkdir(exist_ok=True)
+UPLOAD_FOLDER = UPLOADS_DIR
 
 router = APIRouter(prefix="/collections", tags=["Collections"])
 
@@ -471,11 +470,8 @@ def upload_to_collection(collection_id: str, files: List[UploadFile] = File(...)
                 detail=f"Unsupported file format '{ext}'. Supported: {', '.join(sorted(SUPPORTED_EXTENSIONS))}",
             )
 
-        file_path = UPLOAD_FOLDER / file.filename
-        with open(file_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
-
-        stats = ingest_document(file_path)
+        file_path, storage_key = save_uploaded_file(file.filename, file.file)
+        stats = ingest_document(file_path, storage_key=storage_key)
 
         conn = get_connection()
         cursor = conn.cursor()

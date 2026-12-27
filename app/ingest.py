@@ -2,7 +2,7 @@ from pathlib import Path
 import uuid
 import fitz
 
-from app.embed import chunk_text, store_chunks_batch, reset_collection
+from app.embed import chunk_text, store_chunks_batch, reset_collection, delete_document
 from app.database import add_document
 from services.document_parser import extract_text
 
@@ -31,7 +31,7 @@ def extract_pdf_text(pdf_path):
     return pages
 
 
-def ingest_document(file_path, reset_db=False):
+def ingest_document(file_path, reset_db=False, storage_key=None):
     """
     Ingest any supported document (.pdf, .docx, .pptx, .txt, .md) into ChromaDB and SQLite metadata store.
 
@@ -108,6 +108,11 @@ def ingest_document(file_path, reset_db=False):
                 })
 
     if all_chunk_items:
+        # Remove any prior vectors for this filename so re-uploads never mix old & new content
+        try:
+            delete_document(file_path.name)
+        except Exception:
+            pass
         store_chunks_batch(
             chunk_items=all_chunk_items,
             source_name=file_path.name,
@@ -123,7 +128,9 @@ def ingest_document(file_path, reset_db=False):
         file_size=metadata.get("file_size", 0),
         page_count=metadata.get("page_count", 1),
         slide_count=metadata.get("slide_count", 0),
-        document_id=doc_id
+        document_id=doc_id,
+        storage_key=storage_key,
+        indexing_status="completed",
     )
 
     print("===================================")
@@ -138,6 +145,8 @@ def ingest_document(file_path, reset_db=False):
     return {
         "filename": file_path.name,
         "document_id": doc_id,
+        "storage_key": storage_key,
+        "indexing_status": "completed",
         "extension": ext,
         "document_type": metadata.get("document_type", "Document"),
         "pages": metadata.get("page_count", 1),

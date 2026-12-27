@@ -52,6 +52,7 @@ export interface ChatMessage {
 export interface ChatHistoryResponse {
   success: boolean
   messages: ChatMessage[]
+  documents?: string[]
 }
 
 export interface DeleteChatResponse {
