@@ -70,12 +70,10 @@ def call_gemini_cascade(prompt: str) -> str | None:
     Cascades on 429/404/Quota errors to guarantee fast response without timing out.
     """
     models_to_try = [
-        "gemini-2.5-flash",
-        "gemini-2.5-flash-lite",
-        "gemini-2.0-flash",
-        "gemini-2.0-flash-lite",
-        "gemini-flash-latest",
         "gemini-flash-lite-latest",
+        "gemini-flash-latest",
+        "gemini-3.5-flash-lite",
+        "gemini-3.8-flash",
     ]
     for model_name in models_to_try:
         try:
@@ -98,12 +96,10 @@ def call_gemini_cascade_stream(prompt: str):
     Raises RuntimeError if a stream fails or truncates mid-generation so callers never emit partial data as complete.
     """
     models_to_try = [
-        "gemini-2.5-flash",
-        "gemini-2.5-flash-lite",
-        "gemini-2.0-flash",
-        "gemini-2.0-flash-lite",
-        "gemini-flash-latest",
         "gemini-flash-lite-latest",
+        "gemini-flash-latest",
+        "gemini-3.5-flash-lite",
+        "gemini-3.8-flash",
     ]
     last_err = None
     for model_name in models_to_try:
