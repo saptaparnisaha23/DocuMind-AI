@@ -20,7 +20,6 @@ import { useAuth } from '@/context/AuthContext'
 import { useTheme } from '@/components/providers/ThemeProvider'
 import { useToast } from '@/components/ui/toast'
 import {
-  fetchProviderAccounts,
   requestPasswordResetOtp,
   verifyResetOtp,
   resetPasswordWithOtp,
@@ -32,7 +31,7 @@ type OAuthProvider = 'google' | 'github'
 
 export default function AuthPage({ initialMode = 'signin' }: { initialMode?: AuthMode }) {
   const navigate = useNavigate()
-  const { login, register, loginWithOAuth, loginWithGoogleToken } = useAuth()
+  const { login, register, loginWithOAuth } = useAuth()
   const { theme, setTheme } = useTheme()
   const { toast } = useToast()
 
@@ -47,8 +46,8 @@ export default function AuthPage({ initialMode = 'signin' }: { initialMode?: Aut
 
   // Account Chooser Modal (Google / GitHub)
   const [oauthModal, setOauthModal] = useState<OAuthProvider | null>(null)
-  const [savedAccounts, setSavedAccounts] = useState<AuthUser[]>([])
-  const [isLoadingAccounts, setIsLoadingAccounts] = useState(false)
+  const [savedAccounts] = useState<AuthUser[]>([])
+  const [isLoadingAccounts] = useState(false)
   const [showNewAccountForm, setShowNewAccountForm] = useState(false)
   const [oauthEmail, setOauthEmail] = useState('')
   const [oauthName, setOauthName] = useState('')
@@ -63,16 +62,6 @@ export default function AuthPage({ initialMode = 'signin' }: { initialMode?: Aut
   const [showNewPassword, setShowNewPassword] = useState(false)
   const [devOtpHint, setDevOtpHint] = useState<string | null>(null)
   const [isResetting, setIsResetting] = useState(false)
-
-  const handleContinueEmail = (e: React.FormEvent) => {
-    e.preventDefault()
-    setErrorMsg(null)
-    if (!email.trim().includes('@') || !email.trim().includes('.')) {
-      setErrorMsg('Please enter a valid email address.')
-      return
-    }
-    setStep('password')
-  }
 
   const handleSubmitAuth = async (e: React.FormEvent) => {
     e.preventDefault()
