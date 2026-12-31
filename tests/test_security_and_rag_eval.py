@@ -391,6 +391,81 @@ def run_security_matrix() -> list[dict]:
                 except Exception:
                     pass
 
+            # 17. Deterministic AST Math Verifier
+            from app.math_verifier import safe_eval_math
+            sig_val = safe_eval_math("1 / (1 + exp(-3.5))")
+            speed_val = safe_eval_math("(60 + 40) * 5 / 18")
+            unsafe_val = safe_eval_math("__import__('os').system('echo hi')")
+            results.append({
+                "id": 17,
+                "name": "Deterministic AST Math Verifier",
+                "passed": (
+                    sig_val is not None and abs(sig_val - 0.9706877) < 1e-4
+                    and speed_val is not None and abs(speed_val - 27.77777) < 1e-3
+                    and unsafe_val is None
+                ),
+                "detail": f"sigmoid={round(sig_val, 4) if sig_val else None}, unsafe_blocked={unsafe_val is None}",
+            })
+
+            # 18. Bounded Query Embedding Cache
+            from app.embed import embed_query_cached
+            embed_query_cached.cache_clear()
+            _ = embed_query_cached("hybrid retrieval reciprocal rank fusion")
+            _ = embed_query_cached("hybrid retrieval reciprocal rank fusion")
+            c_info = embed_query_cached.cache_info()
+            results.append({
+                "id": 18,
+                "name": "Query Embedding LRU Cache",
+                "passed": c_info.hits >= 1 and c_info.misses == 1,
+                "detail": f"hits={c_info.hits}, misses={c_info.misses}",
+            })
+
+            # 19. Multi-Format Ingestion (DOCX, PPTX) + SHA-256 Duplicate Detection
+            import hashlib
+            from docx import Document as DocxDocument
+            from pptx import Presentation
+            from app.database import find_duplicate_document_by_hash
+
+            docx_path = tmp / "sec_test_multi.docx"
+            d_doc = DocxDocument()
+            d_doc.add_heading("Distributed Consensus", level=1)
+            d_doc.add_paragraph("Raft elects a single leader using randomized election timeouts between 150ms and 300ms.")
+            d_doc.save(str(docx_path))
+
+            pptx_path = tmp / "sec_test_slides.pptx"
+            prs = Presentation()
+            slide = prs.slides.add_slide(prs.slide_layouts[1])
+            slide.shapes.title.text = "Vector Indexing"
+            slide.placeholders[1].text = "HNSW graphs enable sub-linear approximate nearest neighbor search."
+            prs.save(str(pptx_path))
+
+            ingest_document(docx_path, user_id="user_a")
+            ingest_document(pptx_path, user_id="user_a")
+            try:
+                r_docx = retrieve_chunks("What election timeout does Raft use?", document=docx_path.name, top_k=2)
+                r_pptx = retrieve_chunks("How does HNSW help vector search?", document=pptx_path.name, top_k=2)
+                dup_name = find_duplicate_document_by_hash(hashlib.sha256(docx_path.read_bytes()).hexdigest(), user_id="user_a")
+                results.append({
+                    "id": 19,
+                    "name": "Multi-Format (DOCX/PPTX) & SHA-256 Dedup",
+                    "passed": (
+                        "150ms" in " ".join((r_docx.get("documents") or [[]])[0])
+                        and "HNSW" in " ".join((r_pptx.get("documents") or [[]])[0])
+                        and dup_name == docx_path.name
+                    ),
+                    "detail": f"dup_match={dup_name}",
+                })
+            finally:
+                for mf in (docx_path.name, pptx_path.name):
+                    try:
+                        delete_document(mf)
+                    except Exception:
+                        pass
+                    try:
+                        delete_document_metadata(mf)
+                    except Exception:
+                        pass
+
         finally:
             for d in (doc_a.name, doc_b.name, malicious_doc.name):
                 try:

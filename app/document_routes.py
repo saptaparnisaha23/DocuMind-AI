@@ -18,7 +18,7 @@ from app.database import (
     get_allowed_documents_for_user,
 )
 from app.security_guard import resolve_request_user_id, log_security_event
-from app.storage import UPLOADS_DIR, save_uploaded_file, ensure_local_file, delete_stored_file
+from app.storage import MAX_UPLOAD_BYTES, UPLOADS_DIR, save_uploaded_file, ensure_local_file, delete_stored_file
 from services.document_parser import SUPPORTED_EXTENSIONS
 
 router = APIRouter(
@@ -67,6 +67,12 @@ async def upload_documents(
 
         try:
             save_path, storage_key = save_uploaded_file(filename, file.file)
+            if save_path.stat().st_size > MAX_UPLOAD_BYTES:
+                delete_stored_file(filename, storage_key)
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"File '{filename}' exceeds the maximum allowed size ({MAX_UPLOAD_BYTES // (1024 * 1024)} MB).",
+                )
 
             result = ingest_document(save_path, storage_key=storage_key, user_id=user_id)
             processing_time = round(time.time() - start_time, 3)

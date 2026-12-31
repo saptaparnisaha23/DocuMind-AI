@@ -52,6 +52,17 @@ def get_model():
     except Exception:
         return SentenceTransformer("all-MiniLM-L6-v2")
 
+
+@lru_cache(maxsize=256)
+def embed_query_cached(query_text: str) -> tuple[float, ...]:
+    """
+    Bounded LRU cache (256 entries) for deterministic query embeddings.
+    Eliminates duplicate embedding API/model calls on repeated or follow-up queries
+    without caching LLM answers or risking cross-user leakage.
+    """
+    vec = get_model().encode(query_text).tolist()
+    return tuple(float(x) for x in vec)
+
 from app.storage import CHROMA_DIR
 
 

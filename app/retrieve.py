@@ -7,6 +7,7 @@ from pathlib import Path
 
 import chromadb
 
+from app.embed import embed_query_cached
 from app.rag_config import DEFAULT_RAG_CONFIG, RAGConfig
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -166,7 +167,7 @@ def retrieve_chunks(question, top_k=5, document=None, documents=None):
         corpus_ids, corpus_docs, corpus_metas = [], [], []
 
     search_text = _expand_query_with_corpus_acronyms(question, corpus_docs)
-    embedding = model.encode(search_text).tolist()
+    embedding = list(embed_query_cached(search_text))
 
     n_dense = min(
         max(top_k * DEFAULT_RAG_CONFIG.dense_candidate_multiplier, DEFAULT_RAG_CONFIG.min_dense_candidates),

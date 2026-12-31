@@ -1,4 +1,5 @@
 from pathlib import Path
+import hashlib
 import uuid
 import fitz
 
@@ -125,6 +126,9 @@ def ingest_document(file_path, reset_db=False, storage_key=None, user_id="public
             extension=ext,
         )
 
+    # Compute SHA-256 content hash for duplicate detection
+    content_hash = hashlib.sha256(file_path.read_bytes()).hexdigest()
+
     # Persist document metadata in SQLite database
     add_document(
         filename=file_path.name,
@@ -137,6 +141,7 @@ def ingest_document(file_path, reset_db=False, storage_key=None, user_id="public
         storage_key=storage_key,
         indexing_status="completed",
         user_id=user_id or "public",
+        content_hash=content_hash,
     )
 
     print("===================================")

@@ -56,6 +56,7 @@ def initialize_database():
         ("indexing_status", "TEXT DEFAULT 'completed'"),
         ("error_message", "TEXT"),
         ("user_id", "TEXT DEFAULT 'public'"),
+        ("content_hash", "TEXT"),
     ]
     for col_name, col_def in columns_to_add:
         if col_name not in existing_cols:
@@ -150,6 +151,7 @@ def add_document(
     indexing_status="completed",
     error_message=None,
     user_id="public",
+    content_hash=None,
 ):
     conn = get_connection()
     cursor = conn.cursor()
@@ -157,9 +159,9 @@ def add_document(
     cursor.execute("""
         INSERT OR REPLACE INTO documents(
             filename, chunks, extension, file_size, page_count, slide_count,
-            document_id, storage_key, indexing_status, error_message, user_id
+            document_id, storage_key, indexing_status, error_message, user_id, content_hash
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         filename,
         chunks,
@@ -172,10 +174,30 @@ def add_document(
         indexing_status,
         error_message,
         user_id or "public",
+        content_hash,
     ))
 
     conn.commit()
     conn.close()
+
+
+def find_duplicate_document_by_hash(content_hash: str, user_id: str | None = None) -> str | None:
+    if not content_hash:
+        return None
+    conn = get_connection()
+    cursor = conn.cursor()
+    if user_id and user_id != "public":
+        row = cursor.execute(
+            "SELECT filename FROM documents WHERE content_hash = ? AND (user_id = ? OR user_id = 'public' OR user_id IS NULL) LIMIT 1",
+            (content_hash, user_id),
+        ).fetchone()
+    else:
+        row = cursor.execute(
+            "SELECT filename FROM documents WHERE content_hash = ? LIMIT 1",
+            (content_hash,),
+        ).fetchone()
+    conn.close()
+    return row["filename"] if row else None
 
 
 def get_document_owner(filename: str) -> str | None:
