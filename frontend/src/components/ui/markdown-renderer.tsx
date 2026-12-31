@@ -109,7 +109,7 @@ const CitationPill: React.FC<CitationPillProps> = ({ rank, source, onClick }) =>
             <button
               type="button"
               onClick={handleOpenSource}
-              className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#09090B] dark:text-white hover:underline underline-offset-2"
+              className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-[#EFF6FF] dark:bg-[#172B45] text-[#3B82F6] dark:text-[#60A5FA] hover:bg-[#DBEAFE] dark:hover:bg-[#1E3A5F] transition-colors"
             >
               <span>View source</span>
               <ExternalLink className="w-3 h-3" />

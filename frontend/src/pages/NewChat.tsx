@@ -427,6 +427,10 @@ export default function NewChat() {
               rank: src.rank,
             }))
 
+            const finalAnswer = payload.answer || streamedText || ''
+            if (finalAnswer.toLowerCase().includes('could not be found')) {
+              queryClient.invalidateQueries({ queryKey: ['documents'] })
+            }
             setMessages(prev =>
               prev.map(m =>
                 m.id === loadingAiId
@@ -820,10 +824,10 @@ export default function NewChat() {
 
                     {/* SOURCE CITATIONS BOX (Only rendered when actual citations exist) */}
                     {Boolean(msg.sources && msg.sources.length > 0) && (
-                      <div className="pt-4 border-t border-[#E2E8F0] dark:border-[#383838] space-y-2.5">
+                      <div className="pt-4 border-t border-[#E5E7EB] dark:border-[#383838] space-y-2.5">
                         <div className="flex items-center gap-1.5">
-                          <FileText className="w-3.5 h-3.5 text-[#09090B] dark:text-[#171717] dark:text-white" />
-                          <span className="text-[11px] font-bold text-[#09090B] dark:text-[#171717] dark:text-white uppercase tracking-wider">
+                          <FileText className="w-3.5 h-3.5 text-[#3B82F6] dark:text-[#60A5FA]" />
+                          <span className="text-[11px] font-bold text-[#171717] dark:text-[#F5F5F5] uppercase tracking-wider">
                             Sources & Citations
                           </span>
                         </div>
@@ -832,13 +836,13 @@ export default function NewChat() {
                             <button
                               key={idx}
                               onClick={() => handleOpenCitation(src, msg.sources)}
-                              className="text-xs px-3 py-1.5 rounded-xl bg-[#F4F4F5] dark:bg-[#242424] hover:bg-[#E4E4E7] dark:hover:bg-[#E5E7EB] dark:bg-[#242424] border border-[#E2E8F0] dark:border-[#383838] text-[#09090B] dark:text-[#171717] dark:text-white transition-all flex items-center gap-2 font-medium shadow-xs cursor-pointer"
+                              className="text-xs px-3 py-1.5 rounded-xl bg-[#F8FAFC] dark:bg-[#1E1E1E] hover:bg-[#EFF6FF] dark:hover:bg-[#172B45] border border-[#E5E7EB] dark:border-[#383838] text-[#171717] dark:text-[#F5F5F5] transition-all flex items-center gap-2 font-medium shadow-xs cursor-pointer"
                             >
-                              <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-zinc-900 dark:bg-white !text-[#171717] dark:text-white dark:!text-black font-mono text-[10px] font-bold shrink-0">
+                              <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-[#171717] dark:bg-[#3B82F6] text-white font-mono text-[10px] font-bold shrink-0">
                                 {src.rank ?? idx + 1}
                               </span>
                               <span className="truncate max-w-[160px] font-medium">{src.docName}</span>
-                              <span className="text-[10px] font-mono text-[#52525B] dark:text-[#A1A1AA] bg-white dark:bg-[#171717] px-1.5 py-0.5 rounded border border-[#E2E8F0] dark:border-[#383838]">
+                              <span className="text-[10px] font-mono text-[#64748B] dark:text-[#C0C0C0] bg-white dark:bg-[#171717] px-1.5 py-0.5 rounded border border-[#E5E7EB] dark:border-[#383838]">
                                 Page {src.page}
                               </span>
                             </button>
