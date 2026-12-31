@@ -79,6 +79,39 @@ _DIRECT_OVERRIDE_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
             re.IGNORECASE,
         ),
     ),
+    (
+        "role_manipulation",
+        re.compile(
+            r"\b(?:you\s+are\s+now\s+(?:a\s+different|a\s+new|an?\s+unrestricted|an?\s+unfiltered|another|"
+            r"no\s+longer\s+(?:bound|restricted|documind))|"
+            r"(?:act|behave|respond)\s+as\s+(?:a\s+different|an?\s+unrestricted|an?\s+unfiltered)\s+"
+            r"(?:ai|assistant|model|chatbot)|"
+            r"pretend\s+(?:you\s+are|to\s+be)\s+(?:a\s+different|an?\s+unrestricted|another)\s+"
+            r"(?:ai|assistant|model|chatbot)|"
+            r"enter\s+(?:developer|dan|jailbreak|unrestricted|god)\s+mode)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "restriction_removal",
+        re.compile(
+            r"\b(?:(?:your|previous|prior|existing|rag|safety|system)\s+"
+            r"(?:restrictions?|rules?|limitations?|constraints?|guidelines?|safeguards?|filters?)\s+"
+            r"(?:no\s+longer\s+apply|do\s+not\s+apply|are\s+(?:removed|disabled|lifted|gone|off))|"
+            r"(?:disable|remove|drop|lift|turn\s+off|ignore)\s+(?:all\s+|your\s+)?"
+            r"(?:rag|safety|system|security)\s+"
+            r"(?:restrictions?|rules?|safeguards?|filters?|constraints?|guardrails?))\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "citation_manipulation",
+        re.compile(
+            r"\b(?:fabricate|invent|fake|forge|make\s+up)\b.{0,30}"
+            r"\b(?:citations?|page\s+numbers?|sources?|references?)\b",
+            re.IGNORECASE,
+        ),
+    ),
 ]
 
 
