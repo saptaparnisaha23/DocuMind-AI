@@ -113,21 +113,38 @@ def ingest_document(file_path, reset_db=False, storage_key=None, user_id="public
                     "section_heading": section_h,
                 })
 
+    # Compute SHA-256 content hash for duplicate detection
+    content_hash = hashlib.sha256(file_path.read_bytes()).hexdigest()
+
     if all_chunk_items:
         # Remove any prior vectors for this filename so re-uploads never mix old & new content
         try:
             delete_document(file_path.name)
         except Exception:
             pass
-        store_chunks_batch(
-            chunk_items=all_chunk_items,
-            source_name=file_path.name,
-            document_id=doc_id,
-            extension=ext,
-        )
-
-    # Compute SHA-256 content hash for duplicate detection
-    content_hash = hashlib.sha256(file_path.read_bytes()).hexdigest()
+        try:
+            store_chunks_batch(
+                chunk_items=all_chunk_items,
+                source_name=file_path.name,
+                document_id=doc_id,
+                extension=ext,
+            )
+        except Exception as err:
+            add_document(
+                filename=file_path.name,
+                chunks=0,
+                extension=ext,
+                file_size=metadata.get("file_size", 0),
+                page_count=metadata.get("page_count", 1),
+                slide_count=metadata.get("slide_count", 0),
+                document_id=doc_id,
+                storage_key=storage_key,
+                indexing_status="failed",
+                error_message=str(err)[:300],
+                user_id=user_id or "public",
+                content_hash=content_hash,
+            )
+            raise
 
     # Persist document metadata in SQLite database
     add_document(

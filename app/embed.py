@@ -22,20 +22,55 @@ class _GeminiEmbeddingModel:
         from google import genai
         self._client = genai.Client(api_key=api_key)
 
-    def encode(self, texts, batch_size: int = 50, show_progress_bar: bool = False):
+    def encode(self, texts, batch_size: int = 50, show_progress_bar: bool = False, task_type: str | None = None):
+        import time
+        from google.genai import types
+
         is_single = isinstance(texts, str)
         items = [texts] if is_single else list(texts)
         if not items:
             return _EmbeddingResult([])
+
+        config = None
+        if task_type:
+            try:
+                config = types.EmbedContentConfig(task_type=task_type)
+            except Exception:
+                config = None
+
         vectors = []
         step = min(batch_size, 50)
         for i in range(0, len(items), step):
             batch = items[i : i + step]
-            res = self._client.models.embed_content(
-                model="gemini-embedding-001",
-                contents=batch,
-            )
-            vectors.extend(list(emb.values) for emb in res.embeddings)
+            last_err = None
+            for attempt in range(3):
+                try:
+                    kwargs = {"model": "gemini-embedding-001", "contents": batch}
+                    if config is not None:
+                        kwargs["config"] = config
+                    res = self._client.models.embed_content(**kwargs)
+                    batch_vecs = [list(emb.values) for emb in res.embeddings]
+                    if len(batch_vecs) != len(batch):
+                        raise ValueError(f"Embedding count mismatch: expected {len(batch)}, got {len(batch_vecs)}")
+                    vectors.extend(batch_vecs)
+                    last_err = None
+                    break
+                except Exception as err:
+                    last_err = err
+                    msg = str(err).lower()
+                    if attempt < 2 and any(k in msg for k in ("429", "503", "rate", "timeout", "unavailable", "resource_exhausted")):
+                        time.sleep(0.8 * (2 ** attempt))
+                        continue
+                    raise
+            if last_err is not None:
+                raise last_err
+
+        # Validate consistent vector dimensionality across all returned embeddings
+        if vectors:
+            expected_dim = len(vectors[0])
+            if expected_dim == 0 or any(len(v) != expected_dim for v in vectors):
+                raise ValueError(f"Inconsistent embedding vector dimensions detected (expected {expected_dim}).")
+
         return _EmbeddingResult(vectors[0] if is_single else vectors)
 
 
@@ -60,7 +95,11 @@ def embed_query_cached(query_text: str) -> tuple[float, ...]:
     Eliminates duplicate embedding API/model calls on repeated or follow-up queries
     without caching LLM answers or risking cross-user leakage.
     """
-    vec = get_model().encode(query_text).tolist()
+    model = get_model()
+    if isinstance(model, _GeminiEmbeddingModel):
+        vec = model.encode(query_text, task_type="RETRIEVAL_QUERY").tolist()
+    else:
+        vec = model.encode(query_text).tolist()
     return tuple(float(x) for x in vec)
 
 from app.storage import CHROMA_DIR
@@ -264,7 +303,10 @@ def store_chunks_batch(
 
     texts = [item["text"] for item in chunk_items]
     model = get_model()
-    embeddings = model.encode(texts, batch_size=64, show_progress_bar=False).tolist()
+    if isinstance(model, _GeminiEmbeddingModel):
+        embeddings = model.encode(texts, batch_size=64, show_progress_bar=False, task_type="RETRIEVAL_DOCUMENT").tolist()
+    else:
+        embeddings = model.encode(texts, batch_size=64, show_progress_bar=False).tolist()
 
     ext = extension or Path(source_name).suffix.lower()
     doc_id = str(document_id) if document_id else source_name
@@ -303,10 +345,10 @@ def store_chunks_batch(
 
 def reset_collection():
     """
-    Delete the entire ChromaDB collection.
+    Delete the entire ChromaDB collection using configured CHROMA_DIR.
     """
     try:
-        c_client = chromadb.PersistentClient(path=str(PROJECT_ROOT / "chroma_db"))
+        c_client = chromadb.PersistentClient(path=str(CHROMA_DIR))
         c_client.delete_collection("documind_ai")
     except Exception:
         pass
