@@ -55,6 +55,7 @@ def initialize_database():
         ("storage_key", "TEXT"),
         ("indexing_status", "TEXT DEFAULT 'completed'"),
         ("error_message", "TEXT"),
+        ("user_id", "TEXT DEFAULT 'public'"),
     ]
     for col_name, col_def in columns_to_add:
         if col_name not in existing_cols:
@@ -148,6 +149,7 @@ def add_document(
     storage_key=None,
     indexing_status="completed",
     error_message=None,
+    user_id="public",
 ):
     conn = get_connection()
     cursor = conn.cursor()
@@ -155,9 +157,9 @@ def add_document(
     cursor.execute("""
         INSERT OR REPLACE INTO documents(
             filename, chunks, extension, file_size, page_count, slide_count,
-            document_id, storage_key, indexing_status, error_message
+            document_id, storage_key, indexing_status, error_message, user_id
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         filename,
         chunks,
@@ -169,10 +171,44 @@ def add_document(
         storage_key,
         indexing_status,
         error_message,
+        user_id or "public",
     ))
 
     conn.commit()
     conn.close()
+
+
+def get_document_owner(filename: str) -> str | None:
+    conn = get_connection()
+    cursor = conn.cursor()
+    row = cursor.execute("SELECT user_id FROM documents WHERE filename = ?", (filename,)).fetchone()
+    conn.close()
+    return row["user_id"] if row and row["user_id"] else None
+
+
+def get_allowed_documents_for_user(user_id: str | None) -> set[str] | None:
+    """
+    Return the set of document filenames owned by user_id.
+    When user_id is None, returns None (unrestricted internal mode).
+    When user_id is 'public', returns docs with user_id='public' or NULL.
+    When user_id is a specific user, returns only docs owned by that user_id (or 'public' if explicitly shared, here strictly owned by user_id).
+    """
+    if user_id is None:
+        return None
+    uid = user_id.strip() or "public"
+    conn = get_connection()
+    cursor = conn.cursor()
+    if uid == "public":
+        rows = cursor.execute(
+            "SELECT filename FROM documents WHERE user_id = 'public' OR user_id IS NULL"
+        ).fetchall()
+    else:
+        rows = cursor.execute(
+            "SELECT filename FROM documents WHERE user_id = ?",
+            (uid,),
+        ).fetchall()
+    conn.close()
+    return {r["filename"] for r in rows}
 
 
 def get_documents():

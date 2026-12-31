@@ -3,14 +3,21 @@ import shutil
 import time
 from typing import Annotated
 
-from fastapi import APIRouter, UploadFile, File, HTTPException
+from fastapi import APIRouter, UploadFile, File, HTTPException, Header
 from fastapi.responses import FileResponse
 from pydantic import WithJsonSchema
 
 
 from app.ingest import ingest_document, ingest_pdf
 from app.embed import delete_document, reset_collection
-from app.database import delete_document_metadata, get_connection, get_document_storage_key
+from app.database import (
+    delete_document_metadata,
+    get_connection,
+    get_document_storage_key,
+    get_document_owner,
+    get_allowed_documents_for_user,
+)
+from app.security_guard import resolve_request_user_id, log_security_event
 from app.storage import UPLOADS_DIR, save_uploaded_file, ensure_local_file, delete_stored_file
 from services.document_parser import SUPPORTED_EXTENSIONS
 
@@ -30,7 +37,9 @@ UploadFileBinary = Annotated[
 
 @router.post("/upload")
 async def upload_documents(
-    files: Annotated[list[UploadFileBinary], File()]
+    files: Annotated[list[UploadFileBinary], File()],
+    authorization: str | None = Header(default=None),
+    x_user_id: str | None = Header(default=None),
 ):
     """
     Upload one or more documents (.pdf, .docx, .pptx, .txt, .md).
@@ -38,6 +47,7 @@ async def upload_documents(
     if not files:
         raise HTTPException(status_code=400, detail="No files provided for upload.")
 
+    user_id = resolve_request_user_id(authorization=authorization, x_user_id=x_user_id)
     uploaded = []
 
     for file in files:
@@ -58,7 +68,7 @@ async def upload_documents(
         try:
             save_path, storage_key = save_uploaded_file(filename, file.file)
 
-            result = ingest_document(save_path, storage_key=storage_key)
+            result = ingest_document(save_path, storage_key=storage_key, user_id=user_id)
             processing_time = round(time.time() - start_time, 3)
 
             # Ensure expected metadata fields are present in response
@@ -92,12 +102,21 @@ async def upload_documents(
 
 
 @router.get("/documents/{filename}/file")
-def get_document_file(filename: str):
+def get_document_file(
+    filename: str,
+    authorization: str | None = Header(default=None),
+    x_user_id: str | None = Header(default=None),
+):
     """
     Stream or download an uploaded document file for preview in the interactive viewer.
     """
     from urllib.parse import unquote
     unquoted = unquote(filename)
+    user_id = resolve_request_user_id(authorization=authorization, x_user_id=x_user_id)
+    owner = get_document_owner(unquoted) or get_document_owner(filename)
+    if owner and owner != "public" and owner != user_id:
+        log_security_event("unauthorized_file_access", severity="high", user_id=user_id, details={"filename": unquoted})
+        raise HTTPException(status_code=403, detail="Access denied: document belongs to another user.")
     storage_key = get_document_storage_key(unquoted) or get_document_storage_key(filename)
     file_path = ensure_local_file(unquoted, storage_key) or ensure_local_file(filename, storage_key)
 
@@ -141,14 +160,20 @@ def get_document_file(filename: str):
 
 
 @router.get("/documents")
-def list_documents():
+def list_documents(
+    authorization: str | None = Header(default=None),
+    x_user_id: str | None = Header(default=None),
+):
 
     """
     List all uploaded documents (.pdf, .docx, .pptx, .txt, .md).
     """
+    user_id = resolve_request_user_id(authorization=authorization, x_user_id=x_user_id)
+    allowed_docs = get_allowed_documents_for_user(user_id)
     doc_files = [
         file for file in UPLOAD_FOLDER.iterdir()
         if file.is_file() and file.suffix.lower() in SUPPORTED_EXTENSIONS
+        and (allowed_docs is None or file.name in allowed_docs)
     ]
     doc_files.sort(key=lambda x: x.stat().st_mtime, reverse=True)
     documents = [file.name for file in doc_files]
@@ -156,23 +181,58 @@ def list_documents():
 
     total_pages = 0
     total_chunks = 0
+    items = []
     try:
         from app.database import get_connection
         conn = get_connection()
         rows = conn.execute(
-            "SELECT filename, page_count, slide_count, chunks FROM documents"
+            "SELECT filename, extension, file_size, page_count, slide_count, chunks, indexing_status, uploaded_at FROM documents"
         ).fetchall()
         conn.close()
         meta_by_name = {r["filename"]: r for r in rows}
-        for name in documents:
+        for file_obj in doc_files:
+            name = file_obj.name
             r = meta_by_name.get(name)
+            stat = file_obj.stat()
             if r:
-                total_pages += max(int(r["page_count"] or 0), int(r["slide_count"] or 0), 1)
-                total_chunks += int(r["chunks"] or 0)
+                pages_val = max(int(r["page_count"] or 0), int(r["slide_count"] or 0), 1)
+                chunks_val = int(r["chunks"] or 0)
+                size_val = int(r["file_size"] or stat.st_size)
+                status_val = r["indexing_status"] or "completed"
+                uploaded_val = str(r["uploaded_at"] or "")
+                ext_val = (r["extension"] or file_obj.suffix).lstrip(".").upper()
             else:
-                total_pages += 1
+                pages_val = 1
+                chunks_val = 0
+                size_val = stat.st_size
+                status_val = "completed"
+                uploaded_val = ""
+                ext_val = file_obj.suffix.lstrip(".").upper()
+            total_pages += pages_val
+            total_chunks += chunks_val
+            items.append({
+                "filename": name,
+                "extension": ext_val,
+                "pages": pages_val,
+                "chunks": chunks_val,
+                "file_size": size_val,
+                "indexing_status": status_val,
+                "uploaded_at": uploaded_val,
+            })
     except Exception:
         total_pages = len(documents)
+        items = [
+            {
+                "filename": f.name,
+                "extension": f.suffix.lstrip(".").upper(),
+                "pages": 1,
+                "chunks": 0,
+                "file_size": f.stat().st_size,
+                "indexing_status": "completed",
+                "uploaded_at": "",
+            }
+            for f in doc_files
+        ]
 
     if total_chunks == 0 and documents:
         try:
@@ -185,6 +245,7 @@ def list_documents():
         "success": True,
         "count": len(documents),
         "documents": documents,
+        "items": items,
         "stats": {
             "files": len(documents),
             "pages": total_pages,
@@ -196,10 +257,19 @@ def list_documents():
 
 
 @router.delete("/documents/{filename}")
-def delete_document_route(filename: str):
+def delete_document_route(
+    filename: str,
+    authorization: str | None = Header(default=None),
+    x_user_id: str | None = Header(default=None),
+):
     """
     Delete a document from uploads and ChromaDB.
     """
+    user_id = resolve_request_user_id(authorization=authorization, x_user_id=x_user_id)
+    owner = get_document_owner(filename)
+    if owner and owner != "public" and owner != user_id:
+        log_security_event("unauthorized_file_delete", severity="high", user_id=user_id, details={"filename": filename})
+        raise HTTPException(status_code=403, detail="Access denied: document belongs to another user.")
     storage_key = get_document_storage_key(filename)
     file_path = UPLOAD_FOLDER / filename
 

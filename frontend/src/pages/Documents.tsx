@@ -1,26 +1,22 @@
-import { useState, useMemo } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
-import { 
-  Library, 
-  Search, 
-  Plus, 
-  LayoutGrid, 
-  List, 
-  MoreVertical, 
-  FileType, 
-  FileCode2, 
-  FileText,
-  Eye, 
-  Edit3, 
-  Trash2, 
-  X, 
-  ArrowUpDown, 
-  FileSpreadsheet,
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import {
+  Library,
+  Search,
+  Plus,
+  LayoutGrid,
+  List,
+  Eye,
+  Trash2,
+  X,
+  ArrowUpDown,
   RefreshCw,
   AlertTriangle,
-  Loader2
+  Loader2,
+  MessageSquare,
+  Info,
 } from 'lucide-react'
-import { Card, CardHeader, CardContent } from '@/components/ui/card'
+import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SkeletonLoader } from '@/components/ui/skeleton-loader'
@@ -35,7 +31,6 @@ import { cn } from '@/lib/utils'
 export interface DocumentItem {
   id: string
   filename: string
-  name: string
   type: 'PDF' | 'DOCX' | 'PPTX' | 'TXT' | 'Markdown'
   pages: number
   size: string
@@ -43,455 +38,353 @@ export interface DocumentItem {
   uploadDate: string
   createdAt: number
   chunks: number
-  status: 'Indexed' | 'Processing'
+  status: string
+}
+
+function formatBytes(bytes: number): string {
+  if (!bytes || bytes <= 0) return '—'
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+}
+
+function formatDate(raw: string): string {
+  if (!raw) return 'Active'
+  const dt = new Date(raw.replace(' ', 'T') + (raw.includes('T') ? '' : 'Z'))
+  if (Number.isNaN(dt.getTime())) return raw
+  return dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
 export default function Documents() {
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const { toast } = useToast()
   const { data, isLoading, isError, error, refetch, isFetching } = useDocumentsList()
   const deleteMutation = useDeleteDocument()
   const deleteAllMutation = useDeleteAllDocuments()
-  const [confirmDeleteAllDocs, setConfirmDeleteAllDocs] = useState(false)
 
-  // State
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
-  const [searchQuery, setSearchQuery] = useState('')
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list')
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get('q') || '')
   const [selectedFilter, setSelectedFilter] = useState<string>('All')
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'name' | 'size'>('newest')
-  
-  // Local title overrides for renamed documents
-  const [renamedTitles, setRenamedTitles] = useState<Record<string, string>>({})
 
-  // UI Dialog States
-  const [activeMenuId, setActiveMenuId] = useState<string | null>(null)
   const [selectedDocDetails, setSelectedDocDetails] = useState<DocumentItem | null>(null)
-  const [editingDoc, setEditingDoc] = useState<{ filename: string; name: string } | null>(null)
   const [deletingDoc, setDeletingDoc] = useState<DocumentItem | null>(null)
+  const [confirmDeleteAllDocs, setConfirmDeleteAllDocs] = useState(false)
   const [previewDocFilename, setPreviewDocFilename] = useState<string | null>(null)
   const [isUploadOpen, setIsUploadOpen] = useState(false)
+
+  useEffect(() => {
+    const q = searchParams.get('q')
+    if (q !== null) setSearchQuery(q)
+  }, [searchParams])
+
   const filterTabs = ['All', 'PDF', 'DOCX', 'PPTX', 'TXT', 'Markdown']
 
-  // Transform raw backend document names into DocumentItem models
   const backendDocuments: DocumentItem[] = useMemo(() => {
-    if (!data?.documents) return []
-    return data.documents.map((filename) => {
-      const ext = filename.split('.').pop()?.toLowerCase() || ''
+    const rawItems =
+      data?.items && data.items.length > 0
+        ? data.items
+        : (data?.documents || []).map((filename) => ({
+            filename,
+            extension: filename.split('.').pop()?.toUpperCase() || 'PDF',
+            pages: 1,
+            chunks: 0,
+            file_size: 0,
+            indexing_status: 'completed',
+            uploaded_at: '',
+          }))
+
+    return rawItems.map((item) => {
+      const ext = (item.extension || item.filename.split('.').pop() || '').toLowerCase()
       let type: DocumentItem['type'] = 'PDF'
-      if (ext === 'pdf') type = 'PDF'
-      else if (ext === 'docx') type = 'DOCX'
+      if (ext === 'docx') type = 'DOCX'
       else if (ext === 'pptx') type = 'PPTX'
       else if (ext === 'md' || ext === 'markdown') type = 'Markdown'
       else if (ext === 'txt') type = 'TXT'
 
-      const displayName = renamedTitles[filename] || filename
+      const ts = item.uploaded_at
+        ? new Date(item.uploaded_at.replace(' ', 'T') + (item.uploaded_at.includes('T') ? '' : 'Z')).getTime()
+        : 0
 
       return {
-        id: filename,
-        filename: filename,
-        name: displayName,
-        type: type,
-        pages: 1,
-        size: 'Indexed File',
-        sizeBytes: 1024 * 500,
-        uploadDate: 'Active',
-        createdAt: Date.now(),
-        chunks: 64,
-        status: 'Indexed'
+        id: item.filename,
+        filename: item.filename,
+        type,
+        pages: item.pages || 1,
+        size: formatBytes(item.file_size),
+        sizeBytes: item.file_size || 0,
+        uploadDate: formatDate(item.uploaded_at),
+        createdAt: Number.isNaN(ts) ? 0 : ts,
+        chunks: item.chunks ?? 0,
+        status: item.indexing_status === 'completed' ? 'Indexed' : item.indexing_status || 'Indexed',
       }
     })
-  }, [data, renamedTitles])
+  }, [data])
 
-  // Filter & Sort Logic
   const filteredDocuments = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
     return backendDocuments
       .filter((doc) => {
         const matchesFilter = selectedFilter === 'All' || doc.type === selectedFilter
-        const matchesSearch = doc.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                              doc.filename.toLowerCase().includes(searchQuery.toLowerCase())
+        const matchesSearch = !q || doc.filename.toLowerCase().includes(q)
         return matchesFilter && matchesSearch
       })
       .sort((a, b) => {
         if (sortBy === 'newest') return b.createdAt - a.createdAt
         if (sortBy === 'oldest') return a.createdAt - b.createdAt
-        if (sortBy === 'name') return a.name.localeCompare(b.name)
+        if (sortBy === 'name') return a.filename.localeCompare(b.filename)
         if (sortBy === 'size') return b.sizeBytes - a.sizeBytes
         return 0
       })
   }, [backendDocuments, selectedFilter, searchQuery, sortBy])
 
-  // Delete Handler
-  const handleConfirmDelete = async () => {
+  const confirmDeleteSingle = async () => {
     if (!deletingDoc) return
     try {
       await deleteMutation.mutateAsync(deletingDoc.filename)
-      toast.success('Document Deleted', `"${deletingDoc.name}" was removed successfully.`)
+      toast.success('Document Deleted', `"${deletingDoc.filename}" was removed from the Knowledge Library.`)
       setDeletingDoc(null)
-      setActiveMenuId(null)
-    } catch (err: any) {
-      toast.error('Delete Failed', err.message || 'Could not delete document.')
-    }
-  }
-
-  // Save Rename Handler
-  const handleSaveRename = () => {
-    if (editingDoc && editingDoc.name.trim()) {
-      setRenamedTitles((prev) => ({
-        ...prev,
-        [editingDoc.filename]: editingDoc.name.trim(),
-      }))
-      toast.success('Document Renamed', `Display title updated to "${editingDoc.name.trim()}".`)
-      setEditingDoc(null)
-    }
-  }
-
-  const getFileIcon = (type: DocumentItem['type']) => {
-    switch (type) {
-      case 'PDF':
-        return <FileText className="w-5 h-5 text-[#A1A1AA]" />
-      case 'DOCX':
-        return <FileType className="w-5 h-5 text-[#A1A1AA]" />
-      case 'PPTX':
-        return <FileSpreadsheet className="w-5 h-5 text-[#A1A1AA]" />
-      case 'Markdown':
-      case 'TXT':
-        return <FileCode2 className="w-5 h-5 text-[#A1A1AA]" />
-      default:
-        return <FileText className="w-5 h-5 text-[#737373]" />
+    } catch (err: unknown) {
+      toast.error('Delete Failed', (err as { message?: string })?.message || 'Could not delete document.')
     }
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.2 }}
-      className="space-y-6 max-w-6xl mx-auto pb-16 text-white"
-    >
-      {/* 1. PAGE HEADER */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-[#262626] pb-4">
+    <div className="space-y-6 max-w-6xl mx-auto pb-12">
+      <UploadModal isOpen={isUploadOpen} onClose={() => setIsUploadOpen(false)} />
+      {previewDocFilename && (
+        <DocumentViewer filename={previewDocFilename} onClose={() => setPreviewDocFilename(null)} />
+      )}
+
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E5E7EB] dark:border-[#333333] pb-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#1D1D1D] text-white flex items-center justify-center border border-[#262626]">
-              <Library className="w-5 h-5" />
+            <div className="w-8 h-8 rounded-lg bg-[#EFF6FF] dark:bg-[#172B45] flex items-center justify-center">
+              <Library className="w-4 h-4 text-[#3B82F6]" />
             </div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">Knowledge Library</h1>
+            <h1 className="text-xl font-bold tracking-tight text-[#171717] dark:text-[#F5F5F5]">
+              Knowledge Library
+            </h1>
           </div>
-          <p className="text-xs text-[#A1A1AA]">
-            Manage all uploaded documents indexed in ChromaDB RAG store.
+          <p className="text-xs text-[#64748B]">
+            Search, inspect, preview, and manage all uploaded documents in your workspace.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          {backendDocuments.length > 0 && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setConfirmDeleteAllDocs(true)}
-              disabled={deleteAllMutation.isPending}
-              className="h-9 px-3 text-xs border-[#262626] bg-[#141414] hover:bg-red-950/50 hover:border-red-500/40 text-[#A1A1AA] hover:text-red-400 rounded-xl"
-              title="Remove all documents"
-            >
-              <Trash2 className="w-3.5 h-3.5 mr-1.5" />
-              <span>Remove All</span>
-            </Button>
-          )}
-
+        <div className="flex items-center gap-2 flex-wrap">
           <Button
             variant="outline"
             size="sm"
             onClick={() => refetch()}
             disabled={isFetching}
-            className="h-9 px-3 text-xs border-[#262626] bg-[#141414] hover:bg-[#1E1E1E] text-[#A1A1AA] hover:text-white rounded-xl"
-            title="Refresh list"
+            className="h-9 px-3 text-xs border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] text-[#171717] dark:text-[#F5F5F5] rounded-lg"
           >
             <RefreshCw className={cn('w-3.5 h-3.5 mr-1.5', isFetching && 'animate-spin')} />
-            <span>Refresh</span>
+            Refresh
           </Button>
-
-          <Button 
+          {backendDocuments.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setConfirmDeleteAllDocs(true)}
+              className="h-9 px-3 text-xs border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] text-[#64748B] dark:text-[#B3B3B3] hover:text-red-600 hover:border-red-300 rounded-lg"
+            >
+              <Trash2 className="w-3.5 h-3.5 mr-1.5" />
+              Remove All
+            </Button>
+          )}
+          <Button
             onClick={() => setIsUploadOpen(true)}
-            className="h-9 px-4 text-xs font-semibold bg-white text-black hover:bg-[#F4F4F5] rounded-xl flex items-center gap-2 border-0"
+            className="h-9 px-4 text-xs font-medium bg-[#171717] hover:bg-[#262626] dark:bg-white dark:hover:bg-[#E2E8F0] text-white dark:text-[#171717] rounded-lg"
           >
-            <Plus className="w-4 h-4 stroke-[2.5]" />
-            <span>Upload Document</span>
+            <Plus className="w-3.5 h-3.5 mr-1.5" />
+            Upload Documents
           </Button>
         </div>
       </div>
 
-      {/* 2. TOP TOOLBAR */}
-      <div className="space-y-4 bg-[#111111] p-4 rounded-2xl border border-[#262626]">
-        <div className="flex flex-col md:flex-row items-center justify-between gap-3">
-          {/* Search Bar */}
-          <div className="relative w-full md:w-80">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#737373] pointer-events-none" />
+      {/* Controls: Search, Filter Tabs, Sort, View Toggle */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white dark:bg-[#242424] p-3 rounded-xl border border-[#E5E7EB] dark:border-[#333333]">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1">
+          <div className="relative flex-1 max-w-sm">
+            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#B3B3B3] pointer-events-none" />
             <Input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search documents..."
-              className="pl-9 pr-8 bg-[#141414] border-[#262626] text-xs h-8 text-white placeholder:text-[#737373] rounded-xl focus-visible:ring-white/20"
+              placeholder="Search documents by name..."
+              className="pl-9 h-8 text-xs bg-[#F8FAFC] dark:bg-[#242424] border-[#E5E7EB] dark:border-[#333333] rounded-lg"
             />
-            {searchQuery && (
-              <button 
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#737373] hover:text-white text-xs"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
           </div>
 
-          {/* Sort & View Mode Toggle */}
-          <div className="flex items-center gap-3 w-full md:w-auto justify-between md:justify-end">
-            <div className="flex items-center gap-2 text-xs text-[#A1A1AA]">
-              <ArrowUpDown className="w-3.5 h-3.5 text-[#737373]" />
-              <span className="hidden sm:inline">Sort:</span>
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as any)}
-                className="bg-[#141414] border border-[#262626] text-xs text-white rounded-xl px-2.5 py-1.5 focus:outline-none focus:border-neutral-500"
-              >
-                <option value="newest">Newest First</option>
-                <option value="oldest">Oldest First</option>
-                <option value="name">Name (A-Z)</option>
-                <option value="size">File Size</option>
-              </select>
-            </div>
-
-            {/* Grid/List View Toggle */}
-            <div className="flex items-center p-0.5 rounded-xl bg-[#141414] border border-[#262626]">
+          <div className="flex items-center gap-1 flex-wrap">
+            {filterTabs.map((tab) => (
               <button
-                onClick={() => setViewMode('grid')}
+                key={tab}
+                type="button"
+                onClick={() => setSelectedFilter(tab)}
                 className={cn(
-                  "p-1.5 rounded-lg text-xs transition-colors",
-                  viewMode === 'grid' ? "bg-white text-black font-semibold" : "text-[#737373] hover:text-white"
+                  'px-2.5 py-1 rounded-md text-xs font-medium transition-colors',
+                  selectedFilter === tab
+                    ? 'bg-[#EFF6FF] dark:bg-[#172B45] text-[#3B82F6]'
+                    : 'text-[#64748B] dark:text-[#B3B3B3] hover:text-[#171717] dark:hover:text-[#F8FAFC] hover:bg-[#F8FAFC] dark:hover:bg-[#242424]'
                 )}
-                title="Grid View"
               >
-                <LayoutGrid className="w-4 h-4" />
+                {tab}
               </button>
-              <button
-                onClick={() => setViewMode('list')}
-                className={cn(
-                  "p-1.5 rounded-lg text-xs transition-colors",
-                  viewMode === 'list' ? "bg-white text-black font-semibold" : "text-[#737373] hover:text-white"
-                )}
-                title="List View"
-              >
-                <List className="w-4 h-4" />
-              </button>
-            </div>
+            ))}
           </div>
         </div>
 
-        {/* Filter Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none border-t border-[#262626] pt-3">
-          {filterTabs.map((tab) => {
-            const count = tab === 'All' 
-              ? backendDocuments.length 
-              : backendDocuments.filter((d) => d.type === tab).length
-            const isSelected = selectedFilter === tab
-            return (
-              <button
-                key={tab}
-                onClick={() => setSelectedFilter(tab)}
-                className={cn(
-                  "text-xs px-3 py-1 rounded-full border transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 font-medium",
-                  isSelected
-                    ? "bg-white text-black border-white font-semibold"
-                    : "bg-[#141414] text-[#A1A1AA] hover:text-white border-[#262626] hover:bg-[#1E1E1E]"
-                )}
-              >
-                <span>{tab}</span>
-                <span className={cn(
-                  "text-[10px] px-1.5 py-0.2 rounded-full font-mono",
-                  isSelected ? "bg-black/20 text-black" : "bg-[#1C1C1C] text-[#737373]"
-                )}>
-                  {count}
-                </span>
-              </button>
-            )
-          })}
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 border border-[#E5E7EB] dark:border-[#333333] rounded-lg px-2.5 h-8 bg-[#F8FAFC] dark:bg-[#242424]">
+            <ArrowUpDown className="w-3.5 h-3.5 text-[#64748B]" />
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as 'newest' | 'oldest' | 'name' | 'size')}
+              aria-label="Sort documents"
+              className="bg-transparent text-xs text-[#171717] dark:text-[#F5F5F5] focus:outline-none"
+            >
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+              <option value="name">Name (A–Z)</option>
+              <option value="size">File size</option>
+            </select>
+          </div>
+
+          <div className="flex items-center border border-[#E5E7EB] dark:border-[#333333] rounded-lg p-0.5 bg-[#F8FAFC] dark:bg-[#242424]">
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              aria-label="List view"
+              className={cn(
+                'p-1.5 rounded-md transition-colors',
+                viewMode === 'list'
+                  ? 'bg-white dark:bg-[#242424] text-[#3B82F6] shadow-2xs'
+                  : 'text-[#64748B]'
+              )}
+            >
+              <List className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('grid')}
+              aria-label="Grid view"
+              className={cn(
+                'p-1.5 rounded-md transition-colors',
+                viewMode === 'grid'
+                  ? 'bg-white dark:bg-[#242424] text-[#3B82F6] shadow-2xs'
+                  : 'text-[#64748B]'
+              )}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* 3. MAIN CONTENT STATES */}
+      {/* Content */}
       {isLoading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {Array.from({ length: 6 }).map((_, idx) => (
-            <SkeletonLoader key={idx} variant="card" className="h-36" />
-          ))}
-        </div>
+        <SkeletonLoader />
       ) : isError ? (
         <ApiErrorState
-          title="Unable to load Knowledge Library"
-          message={error?.message || 'Could not connect to FastAPI backend server.'}
+          message={error?.message || 'Could not load documents.'}
           onRetry={() => refetch()}
-          isRetrying={isFetching}
+        />
+      ) : backendDocuments.length === 0 ? (
+        <EmptyState
+          title="No documents uploaded yet"
+          description="Upload PDF, DOCX, PPTX, TXT, or Markdown files to build your Knowledge Library."
+          actionLabel="Upload Documents"
+          onAction={() => setIsUploadOpen(true)}
         />
       ) : filteredDocuments.length === 0 ? (
         <EmptyState
-          icon={<Library className="w-6 h-6 text-white" />}
-          title="No documents found"
-          description={
-            searchQuery || selectedFilter !== 'All'
-              ? 'No documents matched your current search query or file filter.'
-              : 'Upload your first PDF or document to build your ChromaDB vector search index.'
-          }
-          actionLabel={searchQuery || selectedFilter !== 'All' ? 'Reset Filters' : 'Upload Document'}
+          title="No matching documents"
+          description="Try clearing your search query or selecting a different file type filter."
+          actionLabel="Reset Filters"
           onAction={() => {
-            if (searchQuery || selectedFilter !== 'All') {
-              setSearchQuery('')
-              setSelectedFilter('All')
-            } else {
-              setIsUploadOpen(true)
-            }
+            setSearchQuery('')
+            setSelectedFilter('All')
           }}
         />
-      ) : viewMode === 'grid' ? (
-        /* GRID VIEW LAYOUT */
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredDocuments.map((doc) => (
-            <Card key={doc.id} className="border-[#262626] bg-[#151515] hover:border-neutral-500 transition-all flex flex-col justify-between group relative rounded-2xl">
-              <CardHeader className="p-4 pb-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-[#1C1C1C] border border-[#262626] flex items-center justify-center shrink-0">
-                      {getFileIcon(doc.type)}
-                    </div>
-                    <div className="space-y-0.5 truncate">
-                      <h3 className="text-sm sm:text-base font-semibold text-white truncate group-hover:text-white transition-colors" title={doc.name}>
-                        {doc.name}
-                      </h3>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-mono font-medium px-1.5 py-0.2 rounded border bg-[#1C1C1C] text-[#A1A1AA] border-[#262626]">
-                          {doc.type}
-                        </span>
-                        <span className="text-xs text-emerald-400 font-mono flex items-center gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                          {doc.status}
-                        </span>
-                      </div>
-                    </div>
-
-                  </div>
-
-                  {/* Menu Trigger */}
-                  <div className="relative shrink-0">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => setActiveMenuId(activeMenuId === doc.id ? null : doc.id)}
-                      className="h-7 w-7 text-[#737373] hover:text-white rounded-lg"
-                    >
-                      <MoreVertical className="w-4 h-4" />
-                    </Button>
-
-                    {/* Action Dropdown Popup */}
-                    {activeMenuId === doc.id && (
-                      <div className="absolute right-0 top-8 z-30 w-44 rounded-xl border border-[#262626] bg-[#141414] p-1 shadow-lg text-xs space-y-0.5">
-                        <button
-                          onClick={() => { setPreviewDocFilename(doc.filename); setActiveMenuId(null) }}
-                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-white hover:bg-[#1E1E1E] text-left font-medium"
-                        >
-                          <Eye className="w-3.5 h-3.5 text-white" />
-                          <span>Preview Document</span>
-                        </button>
-                        <button
-                          onClick={() => { setSelectedDocDetails(doc); setActiveMenuId(null) }}
-                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[#A1A1AA] hover:text-white hover:bg-[#1E1E1E] text-left"
-                        >
-                          <FileText className="w-3.5 h-3.5 text-[#A1A1AA]" />
-                          <span>View Details</span>
-                        </button>
-                        <button
-                          onClick={() => { setEditingDoc({ filename: doc.filename, name: doc.name }); setActiveMenuId(null) }}
-                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[#A1A1AA] hover:text-white hover:bg-[#1E1E1E] text-left"
-                        >
-                          <Edit3 className="w-3.5 h-3.5 text-[#A1A1AA]" />
-                          <span>Rename</span>
-                        </button>
-                        <div className="border-t border-[#262626] my-0.5" />
-                        <button
-                          onClick={() => { setDeletingDoc(doc); setActiveMenuId(null) }}
-                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-red-400 hover:bg-red-500/10 text-left"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>Delete</span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </CardHeader>
-
-              <CardContent className="p-4 pt-0">
-                <div className="flex items-center justify-between text-[11px] text-[#737373] border-t border-[#262626] pt-3">
-                  <span className="font-mono text-[#A1A1AA] truncate max-w-[140px]" title={doc.filename}>{doc.filename}</span>
-                  <span className="text-emerald-400 font-medium">Ready</span>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      ) : (
-        /* LIST VIEW LAYOUT */
-        <Card className="border-[#262626] bg-[#151515] overflow-hidden rounded-2xl">
+      ) : viewMode === 'list' ? (
+        <Card className="border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] rounded-xl shadow-none overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-[#A1A1AA]">
-              <thead className="bg-[#111111] border-b border-[#262626] text-xs sm:text-sm uppercase font-semibold text-[#737373] tracking-wider">
-                <tr>
-                  <th className="p-3.5 pl-4">Document Name</th>
-                  <th className="p-3.5">Type</th>
-                  <th className="p-3.5">Filename</th>
-                  <th className="p-3.5">Status</th>
-                  <th className="p-3.5 pr-4 text-right">Actions</th>
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-[#E5E7EB] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#171717] text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                  <th className="py-3 px-4">Document</th>
+                  <th className="py-3 px-4">Type</th>
+                  <th className="py-3 px-4">Pages</th>
+                  <th className="py-3 px-4">Chunks</th>
+                  <th className="py-3 px-4">Size</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4">Uploaded</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#262626]">
+              <tbody className="divide-y divide-[#E5E7EB] dark:divide-[#333333] text-xs">
                 {filteredDocuments.map((doc) => (
-                  <tr key={doc.id} className="hover:bg-[#1E1E1E] transition-colors group">
-                    <td className="p-3.5 pl-4 flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-lg bg-[#111111] border border-[#262626] flex items-center justify-center shrink-0">
-                        {getFileIcon(doc.type)}
-                      </div>
-                      <span className="text-sm sm:text-base font-semibold text-white truncate max-w-xs" title={doc.name}>
-                        {doc.name}
-                      </span>
+                  <tr key={doc.id} className="hover:bg-[#F8FAFC] dark:hover:bg-[#242424] transition-colors">
+                    <td className="py-3 px-4 font-medium text-[#171717] dark:text-[#F5F5F5] max-w-[260px] truncate">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewDocFilename(doc.filename)}
+                        className="hover:text-[#3B82F6] text-left truncate block w-full"
+                      >
+                        {doc.filename}
+                      </button>
                     </td>
-                    <td className="p-3.5">
-                      <span className="text-xs font-mono font-medium px-2 py-0.5 rounded border bg-[#111111] border-[#262626] text-[#A1A1AA]">
+                    <td className="py-3 px-4">
+                      <span className="px-2 py-0.5 rounded bg-[#EFF6FF] dark:bg-[#172B45] text-[#3B82F6] font-mono text-[11px] font-medium">
                         {doc.type}
                       </span>
                     </td>
-                    <td className="p-3.5 font-mono text-sm text-neutral-300">{doc.filename}</td>
-                    <td className="p-3.5 text-sm text-emerald-400 font-medium">{doc.status}</td>
-
-                    <td className="p-3.5 pr-4 text-right">
-                      <div className="flex items-center justify-end gap-1">
+                    <td className="py-3 px-4 text-[#64748B] dark:text-[#B3B3B3] tabular-nums">{doc.pages}</td>
+                    <td className="py-3 px-4 text-[#64748B] dark:text-[#B3B3B3] tabular-nums">{doc.chunks}</td>
+                    <td className="py-3 px-4 text-[#64748B] dark:text-[#B3B3B3] tabular-nums">{doc.size}</td>
+                    <td className="py-3 px-4">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                        {doc.status}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-[#64748B]">{doc.uploadDate}</td>
+                    <td className="py-3 px-4 text-right">
+                      <div className="inline-flex items-center gap-1">
                         <Button
                           variant="ghost"
                           size="icon"
-                          onClick={() => setSelectedDocDetails(doc)}
-                          className="h-7 w-7 text-[#737373] hover:text-white"
-                          title="View Details"
+                          onClick={() => setPreviewDocFilename(doc.filename)}
+                          className="h-7 w-7 text-[#64748B] dark:text-[#B3B3B3] hover:text-[#3B82F6]"
+                          title="Open / Preview"
                         >
-                          <Eye className="w-3.5 h-3.5 text-white" />
+                          <Eye className="w-3.5 h-3.5" />
                         </Button>
                         <Button
                           variant="ghost"
                           size="icon"
-                          onClick={() => setEditingDoc({ filename: doc.filename, name: doc.name })}
-                          className="h-7 w-7 text-[#737373] hover:text-white"
-                          title="Rename"
+                          onClick={() => navigate(`/chat?document=${encodeURIComponent(doc.filename)}`)}
+                          className="h-7 w-7 text-[#64748B] dark:text-[#B3B3B3] hover:text-[#3B82F6]"
+                          title="Ask AI about this document"
                         >
-                          <Edit3 className="w-3.5 h-3.5 text-[#A1A1AA]" />
+                          <MessageSquare className="w-3.5 h-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => setSelectedDocDetails(doc)}
+                          className="h-7 w-7 text-[#64748B] dark:text-[#B3B3B3] hover:text-[#171717] dark:hover:text-white"
+                          title="View Details"
+                        >
+                          <Info className="w-3.5 h-3.5" />
                         </Button>
                         <Button
                           variant="ghost"
                           size="icon"
                           onClick={() => setDeletingDoc(doc)}
-                          className="h-7 w-7 text-[#737373] hover:text-red-400"
+                          className="h-7 w-7 text-[#64748B] dark:text-[#B3B3B3] hover:text-red-600"
                           title="Delete"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -504,216 +397,186 @@ export default function Documents() {
             </table>
           </div>
         </Card>
-      )}
-
-      {/* VIEW DETAILS MODAL */}
-      <AnimatePresence>
-        {selectedDocDetails && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-md rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-5 text-white shadow-2xl relative"
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filteredDocuments.map((doc) => (
+            <Card
+              key={doc.id}
+              className="border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] rounded-xl p-4 shadow-none flex flex-col justify-between gap-4 hover:border-[#3B82F6]/60 transition-colors"
             >
-              <div className="flex items-start justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-[#1A1A1A] border border-[#262626] flex items-center justify-center text-white">
-                    {getFileIcon(selectedDocDetails.type)}
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-white truncate max-w-[220px]" title={selectedDocDetails.name}>
-                      {selectedDocDetails.name}
-                    </h3>
-                    <span className="text-[9px] font-mono px-2 py-0.5 rounded border bg-[#1C1C1C] border-[#262626] text-[#A1A1AA]">
-                      {selectedDocDetails.type}
-                    </span>
-                  </div>
-                </div>
-                <Button variant="ghost" size="icon" onClick={() => setSelectedDocDetails(null)} className="h-7 w-7 text-[#737373] hover:text-white">
-                  <X className="w-4 h-4" />
-                </Button>
-              </div>
-
-              <div className="space-y-2 border-t border-[#262626] pt-4 text-xs">
-                <div className="flex items-center justify-between py-1.5 border-b border-[#262626]">
-                  <span className="text-[#A1A1AA]">Filename:</span>
-                  <span className="font-mono text-white font-medium truncate max-w-[200px]" title={selectedDocDetails.filename}>{selectedDocDetails.filename}</span>
-                </div>
-                <div className="flex items-center justify-between py-1.5 border-b border-[#262626]">
-                  <span className="text-[#A1A1AA]">Document Format:</span>
-                  <span className="font-mono text-white font-medium">{selectedDocDetails.type}</span>
-                </div>
-                <div className="flex items-center justify-between py-1.5 border-b border-[#262626]">
-                  <span className="text-[#A1A1AA]">ChromaDB Indexing:</span>
-                  <span className="font-mono text-white font-medium">Recursive Chunker</span>
-                </div>
-                <div className="flex items-center justify-between py-1.5 border-b border-[#262626]">
-                  <span className="text-[#A1A1AA]">Store Engine:</span>
-                  <span className="font-mono text-emerald-400 font-medium">ChromaDB Vector Store</span>
-                </div>
-                <div className="flex items-center justify-between py-1.5">
-                  <span className="text-[#A1A1AA]">Status:</span>
-                  <span className="text-emerald-400 font-medium flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                    Indexed & Ready
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="px-2 py-0.5 rounded bg-[#EFF6FF] dark:bg-[#172B45] text-[#3B82F6] font-mono text-[11px] font-medium">
+                    {doc.type}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700 dark:text-emerald-400">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    {doc.status}
                   </span>
                 </div>
+                <h3 className="text-sm font-semibold text-[#171717] dark:text-[#F5F5F5] truncate" title={doc.filename}>
+                  {doc.filename}
+                </h3>
+                <p className="text-xs text-[#64748B]">
+                  {doc.pages} {doc.pages === 1 ? 'page' : 'pages'} · {doc.chunks} chunks · {doc.size}
+                </p>
               </div>
-
-              <div className="pt-2 flex justify-end">
-                <Button size="sm" onClick={() => setSelectedDocDetails(null)} className="h-8 text-xs bg-white text-black hover:bg-[#F4F4F5] border-0 rounded-xl font-medium">
-                  Close Details
-                </Button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* RENAME DIALOG */}
-      <AnimatePresence>
-        {editingDoc && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-md rounded-2xl border border-[#262626] bg-[#111111] p-6 space-y-4 text-white shadow-2xl"
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-white">Rename Document Title</h3>
-                <Button variant="ghost" size="icon" onClick={() => setEditingDoc(null)} className="h-7 w-7 text-[#737373] hover:text-white">
-                  <X className="w-4 h-4" />
-                </Button>
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs text-[#A1A1AA]">Display Title</label>
-                <Input
-                  value={editingDoc.name}
-                  onChange={(e) => setEditingDoc({ ...editingDoc, name: e.target.value })}
-                  className="bg-[#141414] border-[#262626] text-xs h-9 text-white focus-visible:ring-white/20"
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <Button size="sm" variant="secondary" onClick={() => setEditingDoc(null)} className="h-8 text-xs">
-                  Cancel
-                </Button>
-                <Button size="sm" onClick={handleSaveRename} className="h-8 text-xs bg-white text-black hover:bg-[#F4F4F5] border-0 rounded-xl font-medium">
-                  Save Title
-                </Button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* DELETE DIALOG */}
-      <AnimatePresence>
-        {deletingDoc && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-md rounded-2xl border border-red-500/20 bg-[#111111] p-6 space-y-4 text-white shadow-2xl"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-red-500/10 text-red-400 flex items-center justify-center shrink-0">
-                  <AlertTriangle className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-white">Delete Document</h3>
-                  <p className="text-xs text-[#A1A1AA] mt-0.5">
-                    Are you sure you want to delete <span className="text-white font-semibold">{deletingDoc.name}</span>?
-                  </p>
+              <div className="flex items-center justify-between pt-3 border-t border-[#E5E7EB] dark:border-[#333333]">
+                <span className="text-[11px] text-[#64748B]">{doc.uploadDate}</span>
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setPreviewDocFilename(doc.filename)}
+                    className="h-7 w-7 text-[#64748B] dark:text-[#B3B3B3] hover:text-[#3B82F6]"
+                    title="Open / Preview"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => navigate(`/chat?document=${encodeURIComponent(doc.filename)}`)}
+                    className="h-7 w-7 text-[#64748B] dark:text-[#B3B3B3] hover:text-[#3B82F6]"
+                    title="Ask AI"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setDeletingDoc(doc)}
+                    className="h-7 w-7 text-[#64748B] dark:text-[#B3B3B3] hover:text-red-600"
+                    title="Delete"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </Button>
                 </div>
               </div>
-              <p className="text-xs text-[#A1A1AA] bg-[#171717] border border-[#262626] p-3 rounded-xl">
-                This will remove the file from uploads and delete all vector embeddings from ChromaDB.
-              </p>
-              <div className="flex justify-end gap-2 pt-2">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setDeletingDoc(null)}
-                  disabled={deleteMutation.isPending}
-                  className="h-8 text-xs"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={handleConfirmDelete}
-                  disabled={deleteMutation.isPending}
-                  className="h-8 text-xs bg-[#DC2626] hover:bg-[#B91C1C] text-white border-0 rounded-xl flex items-center gap-1.5"
-                >
-                  {deleteMutation.isPending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>{deleteMutation.isPending ? 'Deleting...' : 'Delete Document'}</span>
-                </Button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* BULK DELETE ALL DOCUMENTS MODAL */}
-      {confirmDeleteAllDocs && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <Card className="w-full max-w-md border-[#262626] bg-[#121212] p-6 rounded-2xl space-y-4">
-            <div className="space-y-1.5">
-              <h3 className="text-base font-bold text-white">Remove All Documents?</h3>
-              <p className="text-xs text-[#A1A1AA] leading-relaxed">
-                This will permanently delete all {backendDocuments.length} uploaded documents, their vector embeddings in ChromaDB, and metadata. This action cannot be undone.
-              </p>
-            </div>
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <Button
-                variant="outline"
-                onClick={() => setConfirmDeleteAllDocs(false)}
-                className="h-9 px-4 text-xs border-[#262626] bg-[#181818] text-white hover:bg-[#262626] rounded-xl"
-              >
-                Cancel
-              </Button>
-              <Button
-                onClick={async () => {
-                  try {
-                    await deleteAllMutation.mutateAsync()
-                    toast.success('Library Cleared', 'All documents have been removed.')
-                    setConfirmDeleteAllDocs(false)
-                  } catch {
-                    toast.error('Delete Failed', 'Unable to remove all documents.')
-                  }
-                }}
-                disabled={deleteAllMutation.isPending}
-                className="h-9 px-4 text-xs bg-red-600 hover:bg-red-700 text-white rounded-xl border-0 font-semibold"
-              >
-                {deleteAllMutation.isPending ? 'Removing...' : 'Remove All Documents'}
-              </Button>
-            </div>
-          </Card>
+            </Card>
+          ))}
         </div>
       )}
 
-      {/* SHARED UPLOAD MODAL */}
-      <UploadModal
-        isOpen={isUploadOpen}
-        onClose={() => setIsUploadOpen(false)}
-      />
-
-      {/* DOCUMENT VIEWER OVERLAY MODAL */}
-      <AnimatePresence>
-        {previewDocFilename && (
-          <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md p-3 sm:p-6 flex items-center justify-center">
-            <div className="h-full w-full max-w-7xl rounded-2xl overflow-hidden border border-[#262626] bg-[#090909] shadow-2xl">
-              <DocumentViewer
-                filename={previewDocFilename}
-                onClose={() => setPreviewDocFilename(null)}
-              />
+      {/* Details Modal */}
+      {selectedDocDetails && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-xl border border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-[#171717] dark:text-[#F5F5F5]">Document Details</h3>
+              <button type="button" onClick={() => setSelectedDocDetails(null)} className="text-[#64748B] dark:text-[#B3B3B3] hover:text-[#171717]">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-2 text-xs">
+              <div className="flex justify-between py-1.5 border-b border-[#E5E7EB] dark:border-[#333333]">
+                <span className="text-[#64748B]">Filename</span>
+                <span className="font-medium text-[#171717] dark:text-[#F5F5F5] truncate max-w-[230px]">{selectedDocDetails.filename}</span>
+              </div>
+              <div className="flex justify-between py-1.5 border-b border-[#E5E7EB] dark:border-[#333333]">
+                <span className="text-[#64748B]">Type</span>
+                <span className="font-medium">{selectedDocDetails.type}</span>
+              </div>
+              <div className="flex justify-between py-1.5 border-b border-[#E5E7EB] dark:border-[#333333]">
+                <span className="text-[#64748B]">Pages</span>
+                <span className="font-medium">{selectedDocDetails.pages}</span>
+              </div>
+              <div className="flex justify-between py-1.5 border-b border-[#E5E7EB] dark:border-[#333333]">
+                <span className="text-[#64748B]">Chunks</span>
+                <span className="font-medium">{selectedDocDetails.chunks}</span>
+              </div>
+              <div className="flex justify-between py-1.5 border-b border-[#E5E7EB] dark:border-[#333333]">
+                <span className="text-[#64748B]">Size</span>
+                <span className="font-medium">{selectedDocDetails.size}</span>
+              </div>
+              <div className="flex justify-between py-1.5">
+                <span className="text-[#64748B]">Uploaded</span>
+                <span className="font-medium">{selectedDocDetails.uploadDate}</span>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={() => setSelectedDocDetails(null)}>
+                Close
+              </Button>
+              <Button
+                size="sm"
+                className="bg-[#171717] text-white hover:bg-[#262626] dark:bg-white dark:text-[#171717]"
+                onClick={() => {
+                  const fn = selectedDocDetails.filename
+                  setSelectedDocDetails(null)
+                  setPreviewDocFilename(fn)
+                }}
+              >
+                Open Viewer
+              </Button>
             </div>
           </div>
-        )}
-      </AnimatePresence>
-    </motion.div>
+        </div>
+      )}
+
+      {/* Confirm Single Delete Modal */}
+      {deletingDoc && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-xl border border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] p-5 space-y-4">
+            <div className="flex items-center gap-2.5 text-red-600">
+              <AlertTriangle className="w-5 h-5 shrink-0" />
+              <h3 className="text-sm font-semibold">Delete Document?</h3>
+            </div>
+            <p className="text-xs text-[#64748B]">
+              Are you sure you want to delete <strong className="text-[#171717] dark:text-[#F5F5F5]">{deletingDoc.filename}</strong>? Its vector chunks and file will be permanently removed.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={() => setDeletingDoc(null)}>
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                disabled={deleteMutation.isPending}
+                onClick={confirmDeleteSingle}
+                className="bg-red-600 hover:bg-red-700 text-white"
+              >
+                {deleteMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Delete'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Delete All Modal */}
+      {confirmDeleteAllDocs && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-xl border border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] p-5 space-y-4">
+            <div className="flex items-center gap-2.5 text-red-600">
+              <AlertTriangle className="w-5 h-5 shrink-0" />
+              <h3 className="text-sm font-semibold">Remove All Documents?</h3>
+            </div>
+            <p className="text-xs text-[#64748B]">
+              This will permanently remove all {backendDocuments.length} documents and indexed chunks from your workspace.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={() => setConfirmDeleteAllDocs(false)}>
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                disabled={deleteAllMutation.isPending}
+                onClick={async () => {
+                  try {
+                    await deleteAllMutation.mutateAsync()
+                    toast.success('Library Cleared', 'All documents were deleted.')
+                    setConfirmDeleteAllDocs(false)
+                  } catch {
+                    toast.error('Error', 'Failed to remove all documents.')
+                  }
+                }}
+                className="bg-red-600 hover:bg-red-700 text-white"
+              >
+                {deleteAllMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Remove All'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   )
 }

@@ -571,32 +571,32 @@ export default function NewChat() {
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.2 }}
-      className="h-[calc(100vh-4.5rem)] flex min-h-0 text-white overflow-hidden bg-[#090909] relative"
+      className="h-[calc(100vh-4.5rem)] flex min-h-0 text-[#171717] dark:text-white overflow-hidden bg-white dark:bg-[#171717] relative"
     >
       {/* 1. CONTEXT PANEL (Cursor File Explorer Style Sidebar) */}
-      <div className="w-64 xl:w-72 h-full flex flex-col bg-[#111111] border-r border-[#262626] p-3 shrink-0 overflow-hidden shadow-xs hidden lg:flex select-none">
+      <div className="w-64 xl:w-72 h-full flex flex-col bg-[#F8FAFC] dark:bg-[#171717] border-r border-[#E5E7EB] dark:border-[#333333] p-3 shrink-0 overflow-hidden shadow-xs hidden lg:flex select-none">
         {/* Context Title & Quick Selection Controls */}
-        <div className="space-y-2.5 pb-3 border-b border-[#262626] shrink-0">
+        <div className="space-y-2.5 pb-3 border-b border-[#E5E7EB] dark:border-[#333333] shrink-0">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-white tracking-tight">
+            <span className="text-xs font-semibold text-[#171717] dark:text-white tracking-tight">
               Context ({selectedDocsCount})
             </span>
-            <div className="flex items-center gap-2 text-[11px] text-[#A1A1AA]">
-              <button onClick={handleSelectAll} className="hover:text-white transition-colors">Select All</button>
+            <div className="flex items-center gap-2 text-[11px] text-[#64748B] dark:text-[#B3B3B3]">
+              <button onClick={handleSelectAll} className="hover:text-[#171717] dark:text-white transition-colors">Select All</button>
               <span>•</span>
-              <button onClick={handleClearSelection} className="hover:text-white transition-colors">Clear</button>
+              <button onClick={handleClearSelection} className="hover:text-[#171717] dark:text-white transition-colors">Clear</button>
             </div>
           </div>
 
           {/* Search Documents Input */}
           <div className="relative">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#71717A] pointer-events-none" />
+            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#B3B3B3] pointer-events-none" />
             <input
               type="text"
               value={docSearchQuery}
               onChange={(e) => setDocSearchQuery(e.target.value)}
               placeholder="Search documents..."
-              className="w-full bg-[#171717] border border-[#262626] rounded-xl py-1.5 pl-8 pr-2.5 text-xs text-white placeholder:text-[#71717A] focus:outline-none focus:border-[#404040]"
+              className="w-full bg-[#F8FAFC] dark:bg-[#242424] border border-[#E5E7EB] dark:border-[#333333] rounded-lg py-1.5 pl-8 pr-2.5 text-xs text-[#171717] dark:text-white placeholder:text-[#64748B] dark:text-[#B3B3B3] focus:outline-none focus:border-[#3B82F6]"
             />
           </div>
         </div>
@@ -604,12 +604,12 @@ export default function NewChat() {
         {/* Compact File Explorer List */}
         <div className="flex-1 overflow-y-auto py-2 space-y-1 scrollbar-thin">
           {isDocsLoading ? (
-            <div className="p-4 text-center text-xs text-[#71717A] flex items-center justify-center gap-2">
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
+            <div className="p-4 text-center text-xs text-[#64748B] dark:text-[#B3B3B3] flex items-center justify-center gap-2">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#171717] dark:text-white" />
               <span>Loading documents...</span>
             </div>
           ) : filteredDocs.length === 0 ? (
-            <div className="p-4 text-center text-xs text-[#71717A]">
+            <div className="p-4 text-center text-xs text-[#64748B]">
               No matching documents.
             </div>
           ) : (
@@ -619,8 +619,8 @@ export default function NewChat() {
                 className={cn(
                   "group px-2.5 py-1.5 rounded-lg text-xs transition-colors flex items-center justify-between select-none",
                   doc.selected
-                    ? "bg-[#1C1C1C] text-white"
-                    : "text-[#A1A1AA] hover:bg-[#171717] hover:text-white"
+                    ? "bg-[#EFF6FF] dark:bg-[#172B45] text-[#171717] dark:text-white font-medium"
+                    : "text-[#64748B] dark:text-[#B3B3B3] hover:bg-[#F8FAFC] dark:hover:bg-[#242424] hover:text-[#171717] dark:hover:text-white"
                 )}
               >
                 <div 
@@ -628,11 +628,11 @@ export default function NewChat() {
                   className="flex items-center gap-2.5 min-w-0 flex-1 pr-1 cursor-pointer"
                 >
                   {doc.selected ? (
-                    <div className="w-3.5 h-3.5 rounded bg-white text-black flex items-center justify-center shrink-0">
+                    <div className="w-3.5 h-3.5 rounded bg-[#171717] text-white dark:bg-white dark:text-[#171717] flex items-center justify-center shrink-0">
                       <Check className="w-2.5 h-2.5 stroke-[3]" />
                     </div>
                   ) : (
-                    <Square className="w-3.5 h-3.5 text-[#71717A] shrink-0 group-hover:text-neutral-400" />
+                    <Square className="w-3.5 h-3.5 text-[#64748B] dark:text-[#B3B3B3] shrink-0 group-hover:text-neutral-400" />
                   )}
                   <span className="truncate text-xs font-normal" title={doc.name}>
                     {doc.name}
@@ -642,12 +642,12 @@ export default function NewChat() {
                 <div className="flex items-center gap-1 shrink-0">
                   <button
                     onClick={() => handleOpenDocumentFromContext(doc.name)}
-                    className="p-1 rounded text-[#71717A] hover:text-white hover:bg-[#262626] transition-colors"
+                    className="p-1 rounded text-[#64748B] dark:text-[#B3B3B3] hover:text-[#171717] dark:text-white hover:bg-[#E5E7EB] dark:bg-[#242424] transition-colors"
                     title="Preview Document"
                   >
                     <Eye className="w-3 h-3" />
                   </button>
-                  <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#171717] text-[#71717A] font-medium">
+                  <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#EFF6FF] dark:bg-[#172B45] text-[#3B82F6] font-medium">
                     {doc.type}
                   </span>
                 </div>
@@ -657,7 +657,7 @@ export default function NewChat() {
         </div>
 
         {/* Bottom Button: + Add Documents (Opens Shared Upload Modal & Native Picker) */}
-        <div className="pt-2.5 border-t border-[#262626] shrink-0">
+        <div className="pt-2.5 border-t border-[#E5E7EB] dark:border-[#333333] shrink-0">
           <UploadModal
             isOpen={isUploadModalOpen}
             onClose={() => setIsUploadModalOpen(false)}
@@ -695,22 +695,22 @@ export default function NewChat() {
       {/* 2. PRIMARY CHAT WORKSPACE AREA */}
       <div 
         style={{ width: isViewerOpen ? `calc(100% - ${splitWidthPercent}%)` : '100%' }}
-        className="flex-1 flex flex-col min-w-0 bg-[#111111] p-4 sm:p-6 overflow-hidden transition-all duration-75"
+        className="flex-1 flex flex-col min-w-0 bg-[#F8FAFC] dark:bg-[#171717] p-4 sm:p-6 overflow-hidden transition-all duration-75"
       >
         {/* Top Header Bar inside Chat Workspace */}
-        <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#262626] shrink-0 gap-3 flex-wrap">
+        <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#E5E7EB] dark:border-[#333333] shrink-0 gap-3 flex-wrap">
           <div className="flex items-center gap-2.5 min-w-0">
-            <Sparkles className="w-4 h-4 text-white shrink-0" />
-            <h2 className="text-sm font-semibold text-white tracking-tight shrink-0">AI Chat Workspace</h2>
+            <Sparkles className="w-4 h-4 text-[#171717] dark:text-white shrink-0" />
+            <h2 className="text-sm font-semibold text-[#171717] dark:text-white tracking-tight shrink-0">AI Chat Workspace</h2>
             {paramCollectionId && (
               <div className="flex items-center gap-2 min-w-0">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-[#1A1A1A] border border-[#303030] text-xs font-medium text-white truncate max-w-[220px]">
-                  <FolderOpen className="w-3 h-3 text-[#A1A1AA] shrink-0" />
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-[#F1F5F9] dark:bg-[#242424] border border-[#303030] text-xs font-medium text-[#171717] dark:text-white truncate max-w-[220px]">
+                  <FolderOpen className="w-3 h-3 text-[#64748B] dark:text-[#B3B3B3] shrink-0" />
                   <span className="truncate">Collection: {collectionDetail?.collection?.name || 'Scoped'}</span>
                 </span>
                 <Link
                   to={`/collections/${paramCollectionId}`}
-                  className="inline-flex items-center gap-1 text-xs text-[#A1A1AA] hover:text-white transition-colors shrink-0"
+                  className="inline-flex items-center gap-1 text-xs text-[#64748B] dark:text-[#B3B3B3] hover:text-[#171717] dark:text-white transition-colors shrink-0"
                 >
                   <ArrowLeft className="w-3 h-3" />
                   <span>Back to Collection</span>
@@ -725,8 +725,8 @@ export default function NewChat() {
               size="sm"
               onClick={() => setIsViewerOpen(!isViewerOpen)}
               className={cn(
-                "h-7 text-xs border-[#262626] flex items-center gap-1.5 rounded-xl transition-colors",
-                isViewerOpen ? "bg-white text-black hover:bg-[#F4F4F5]" : "bg-[#181818] text-[#A1A1AA] hover:text-white"
+                "h-7 text-xs border-[#E5E7EB] dark:border-[#333333] flex items-center gap-1.5 rounded-xl transition-colors",
+                isViewerOpen ? "bg-[#171717] text-white hover:bg-[#262626] dark:bg-white dark:text-[#171717] dark:hover:bg-[#E2E8F0]" : "bg-[#F8FAFC] dark:bg-[#242424] text-[#64748B] dark:text-[#B3B3B3] hover:text-[#171717] dark:text-white"
               )}
             >
               {isViewerOpen ? <PanelRightClose className="w-3.5 h-3.5" /> : <PanelRightOpen className="w-3.5 h-3.5" />}
@@ -749,12 +749,12 @@ export default function NewChat() {
           {messages.length === 0 ? (
             /* HERO EMPTY STATE */
             <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-4 my-auto select-none">
-              <div className="w-16 h-16 rounded-2xl bg-[#141414] border border-[#2A2A2A] flex items-center justify-center text-white shadow-lg">
-                <Sparkles className="w-7 h-7 text-white" />
+              <div className="w-16 h-16 rounded-2xl bg-[#F8FAFC] dark:bg-[#242424] border border-[#E5E7EB] dark:border-[#333333] flex items-center justify-center text-[#171717] dark:text-white shadow-lg">
+                <Sparkles className="w-7 h-7 text-[#171717] dark:text-white" />
               </div>
               <div className="space-y-2 max-w-md">
-                <h3 className="text-xl sm:text-2xl font-bold text-white tracking-tight">Ask anything</h3>
-                <p className="text-sm text-[#A1A1AA] leading-relaxed">
+                <h3 className="text-xl sm:text-2xl font-bold text-[#171717] dark:text-white tracking-tight">Ask anything</h3>
+                <p className="text-sm text-[#64748B] dark:text-[#B3B3B3] leading-relaxed">
                   Grounded AI answer synthesis across your selected {selectedDocsCount} document(s).
                 </p>
               </div>
@@ -776,21 +776,21 @@ export default function NewChat() {
               >
                 {/* User Message Bubble */}
                 {msg.sender === 'user' ? (
-                  <div className="bg-[#2A2A2A] text-white rounded-2xl rounded-tr-xs shadow-md p-4 sm:p-5 text-[16px] sm:text-[17px] leading-relaxed select-text space-y-2">
+                  <div className="bg-[#171717] dark:bg-[#242424] text-white rounded-xl rounded-tr-xs p-4 text-sm sm:text-[15px] leading-relaxed select-text space-y-1.5">
                     <div className="whitespace-pre-wrap font-sans text-white font-normal">
                       {msg.text}
                     </div>
-                    <div className="text-[11px] text-[#A1A1AA] text-right font-mono pt-1">
+                    <div className="text-[11px] text-white/65 text-right font-mono">
                       {msg.timestamp}
                     </div>
                   </div>
                 ) : (
                   /* AI Message Bubble */
-                  <div className="bg-[#151B26] border border-[#293241] text-white rounded-2xl rounded-tl-xs p-5 sm:p-6 shadow-lg space-y-4 w-full relative group">
-                    {/* AI Header Badge: ✦ DocuMind AI */}
-                    <div className="flex items-center justify-between pb-2 border-b border-[#293241]/60">
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[#8B7CF6]">
-                        <Sparkles className="w-3.5 h-3.5 text-[#8B7CF6]" />
+                  <div className="bg-white dark:bg-[#242424] border border-[#E5E7EB] dark:border-[#333333] text-[#171717] dark:text-[#F5F5F5] rounded-xl rounded-tl-xs p-5 space-y-4 w-full relative group">
+                    {/* AI Header Badge */}
+                    <div className="flex items-center justify-between pb-2 border-b border-[#E5E7EB] dark:border-[#333333]">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[#3B82F6]">
+                        <Sparkles className="w-3.5 h-3.5 text-[#3B82F6]" />
                         <span>DocuMind AI</span>
                       </div>
                       <div className="text-[11px] text-[#667386] font-mono">
@@ -820,10 +820,10 @@ export default function NewChat() {
 
                     {/* SOURCE CITATIONS BOX (Only rendered when actual citations exist) */}
                     {Boolean(msg.sources && msg.sources.length > 0) && (
-                      <div className="pt-4 border-t border-[#E2E8F0] dark:border-[#262626] space-y-2.5">
+                      <div className="pt-4 border-t border-[#E2E8F0] dark:border-[#333333] space-y-2.5">
                         <div className="flex items-center gap-1.5">
-                          <FileText className="w-3.5 h-3.5 text-[#09090B] dark:text-white" />
-                          <span className="text-[11px] font-bold text-[#09090B] dark:text-white uppercase tracking-wider">
+                          <FileText className="w-3.5 h-3.5 text-[#09090B] dark:text-[#171717] dark:text-white" />
+                          <span className="text-[11px] font-bold text-[#09090B] dark:text-[#171717] dark:text-white uppercase tracking-wider">
                             Sources & Citations
                           </span>
                         </div>
@@ -832,13 +832,13 @@ export default function NewChat() {
                             <button
                               key={idx}
                               onClick={() => handleOpenCitation(src, msg.sources)}
-                              className="text-xs px-3 py-1.5 rounded-xl bg-[#F4F4F5] dark:bg-[#141414] hover:bg-[#E4E4E7] dark:hover:bg-[#262626] border border-[#E2E8F0] dark:border-[#262626] text-[#09090B] dark:text-white transition-all flex items-center gap-2 font-medium shadow-xs cursor-pointer"
+                              className="text-xs px-3 py-1.5 rounded-xl bg-[#F4F4F5] dark:bg-[#242424] hover:bg-[#E4E4E7] dark:hover:bg-[#E5E7EB] dark:bg-[#242424] border border-[#E2E8F0] dark:border-[#333333] text-[#09090B] dark:text-[#171717] dark:text-white transition-all flex items-center gap-2 font-medium shadow-xs cursor-pointer"
                             >
-                              <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-zinc-900 dark:bg-white !text-white dark:!text-black font-mono text-[10px] font-bold shrink-0">
+                              <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-zinc-900 dark:bg-white !text-[#171717] dark:text-white dark:!text-black font-mono text-[10px] font-bold shrink-0">
                                 {src.rank ?? idx + 1}
                               </span>
                               <span className="truncate max-w-[160px] font-medium">{src.docName}</span>
-                              <span className="text-[10px] font-mono text-[#52525B] dark:text-[#A1A1AA] bg-white dark:bg-[#0A0A0A] px-1.5 py-0.5 rounded border border-[#E2E8F0] dark:border-[#262626]">
+                              <span className="text-[10px] font-mono text-[#52525B] dark:text-[#A1A1AA] bg-white dark:bg-[#171717] px-1.5 py-0.5 rounded border border-[#E2E8F0] dark:border-[#333333]">
                                 Page {src.page}
                               </span>
                             </button>
@@ -848,13 +848,13 @@ export default function NewChat() {
                     )}
 
                     {/* ACTIONS BAR (BOTTOM RIGHT) */}
-                    <div className="flex items-center justify-between pt-3 border-t border-[#2A2A2A]/50 text-xs text-[#A1A1AA]">
+                    <div className="flex items-center justify-between pt-3 border-t border-[#E5E7EB] dark:border-[#333333]/50 text-xs text-[#64748B] dark:text-[#B3B3B3]">
                       <span className="text-[11px] font-mono">{msg.timestamp}</span>
 
                       <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
                         <button
                           onClick={() => handleCopyMessage(msg.id, msg.text)}
-                          className="p-1.5 text-[#A1A1AA] hover:text-white hover:bg-[#242424] rounded-lg transition-colors"
+                          className="p-1.5 text-[#64748B] dark:text-[#B3B3B3] hover:text-[#171717] dark:text-white hover:bg-[#F1F5F9] dark:bg-[#242424] rounded-lg transition-colors"
                           title="Copy Response"
                         >
                           {msg.copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
@@ -862,21 +862,21 @@ export default function NewChat() {
                         <button
                           onClick={() => handleRegenerate(index)}
                           disabled={isLoading}
-                          className="p-1.5 text-[#A1A1AA] hover:text-white hover:bg-[#242424] rounded-lg transition-colors disabled:opacity-40"
+                          className="p-1.5 text-[#64748B] dark:text-[#B3B3B3] hover:text-[#171717] dark:text-white hover:bg-[#F1F5F9] dark:bg-[#242424] rounded-lg transition-colors disabled:opacity-40"
                           title="Regenerate"
                         >
                           <RotateCw className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => handleToggleLike(msg.id)}
-                          className={cn("p-1.5 rounded-lg transition-colors", msg.liked ? "text-white bg-[#242424]" : "text-[#A1A1AA] hover:text-white hover:bg-[#242424]")}
+                          className={cn("p-1.5 rounded-lg transition-colors", msg.liked ? "text-[#171717] dark:text-white bg-[#F1F5F9] dark:bg-[#242424]" : "text-[#64748B] dark:text-[#B3B3B3] hover:text-[#171717] dark:text-white hover:bg-[#F1F5F9] dark:bg-[#242424]")}
                           title="Thumbs Up"
                         >
                           <ThumbsUp className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => handleToggleDislike(msg.id)}
-                          className={cn("p-1.5 rounded-lg transition-colors", msg.disliked ? "text-red-400 bg-red-500/10" : "text-[#A1A1AA] hover:text-white hover:bg-[#242424]")}
+                          className={cn("p-1.5 rounded-lg transition-colors", msg.disliked ? "text-red-400 bg-red-500/10" : "text-[#64748B] dark:text-[#B3B3B3] hover:text-[#171717] dark:text-white hover:bg-[#F1F5F9] dark:bg-[#242424]")}
                           title="Thumbs Down"
                         >
                           <ThumbsDown className="w-3.5 h-3.5" />
@@ -896,7 +896,7 @@ export default function NewChat() {
               animate={{ opacity: 1, y: 0 }}
               className="flex flex-col max-w-3xl mr-auto items-start"
             >
-              <div className="bg-[#151B26] border border-[#293241] text-neutral-300 rounded-2xl rounded-tl-xs p-5 text-sm flex items-center gap-3 shadow-md">
+              <div className="bg-[#EFF6FF] dark:bg-[#172B45] border border-[#293241] text-neutral-300 rounded-2xl rounded-tl-xs p-5 text-sm flex items-center gap-3 shadow-md">
                 <Loader2 className="w-4 h-4 animate-spin text-[#8B7CF6]" />
                 <span className="text-[#8B7CF6] font-medium text-xs">Synthesizing grounded answer with citations...</span>
               </div>
@@ -905,8 +905,8 @@ export default function NewChat() {
         </div>
 
         {/* 3. INPUT BAR & MONOCHROME CHIPS */}
-        <div className="pt-3.5 border-t border-[#262626] space-y-3 shrink-0">
-          <div className="relative rounded-2xl border border-[#2A2A2A] bg-[#141414] py-3 px-4 pl-5 flex items-center gap-3 focus-within:border-[#404040] focus-within:ring-1 focus-within:ring-white/20 transition-all min-h-[54px]">
+        <div className="pt-3.5 border-t border-[#E5E7EB] dark:border-[#333333] space-y-3 shrink-0">
+          <div className="relative rounded-2xl border border-[#E5E7EB] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#242424] py-3 px-4 pl-5 flex items-center gap-3 focus-within:border-[#404040] focus-within:ring-1 focus-within:ring-white/20 transition-all min-h-[54px]">
             <input
               type="text"
               value={promptText}
@@ -919,15 +919,15 @@ export default function NewChat() {
                 }
               }}
               placeholder="Ask a question about your selected documents..."
-              className="w-full bg-transparent text-base text-white placeholder:text-[15px] placeholder:text-[#737373] focus:outline-none disabled:opacity-50 font-normal"
+              className="w-full bg-transparent text-base text-[#171717] dark:text-white placeholder:text-[15px] placeholder:text-[#64748B] dark:text-[#B3B3B3] focus:outline-none disabled:opacity-50 font-normal"
             />
             <button 
               onClick={() => handleSendMessage()}
               disabled={isLoading || !promptText.trim()}
-              className="h-9 w-9 bg-[#4F6BED] hover:bg-[#617BF2] text-white rounded-xl flex items-center justify-center shrink-0 disabled:opacity-30 transition-all shadow-xs cursor-pointer"
+              className="h-9 w-9 bg-[#3B82F6] hover:bg-[#2563EB] text-[#171717] dark:text-white rounded-xl flex items-center justify-center shrink-0 disabled:opacity-30 transition-all shadow-xs cursor-pointer"
               title="Send Message"
             >
-              <Send className="w-4 h-4 text-white stroke-[2.5]" />
+              <Send className="w-4 h-4 text-[#171717] dark:text-white stroke-[2.5]" />
             </button>
           </div>
 
@@ -938,7 +938,7 @@ export default function NewChat() {
                 key={chip.label}
                 disabled={isLoading}
                 onClick={() => setPromptText(chip.text)}
-                className="text-xs sm:text-sm px-3 py-1.5 rounded-full bg-[#141414] hover:bg-white hover:text-black border border-[#262626] text-[#A1A1AA] transition-all flex items-center gap-1.5 disabled:opacity-40 font-medium"
+                className="text-xs sm:text-sm px-3 py-1.5 rounded-full bg-[#F8FAFC] dark:bg-[#242424] hover:bg-white hover:text-black border border-[#E5E7EB] dark:border-[#333333] text-[#64748B] dark:text-[#B3B3B3] transition-all flex items-center gap-1.5 disabled:opacity-40 font-medium"
               >
                 <chip.icon className="w-3.5 h-3.5 shrink-0" />
                 <span>{chip.label}</span>
@@ -952,10 +952,10 @@ export default function NewChat() {
       {isViewerOpen && (
         <div
           onMouseDown={handleMouseDownResizer}
-          className="hidden lg:flex w-2 bg-[#181818] hover:bg-[#333333] border-x border-[#262626] cursor-col-resize items-center justify-center transition-colors shrink-0 z-20 group"
+          className="hidden lg:flex w-2 bg-[#F8FAFC] dark:bg-[#242424] hover:bg-[#333333] border-x border-[#E5E7EB] dark:border-[#333333] cursor-col-resize items-center justify-center transition-colors shrink-0 z-20 group"
           title="Drag to resize split panels"
         >
-          <GripVertical className="w-3 h-3 text-[#71717A] group-hover:text-white" />
+          <GripVertical className="w-3 h-3 text-[#64748B] dark:text-[#B3B3B3] group-hover:text-[#171717] dark:text-white" />
         </div>
       )}
 
@@ -987,7 +987,7 @@ export default function NewChat() {
       <AnimatePresence>
         {isViewerOpen && (
           <div className="block lg:hidden fixed inset-0 z-50 bg-black/90 backdrop-blur-md p-2">
-            <div className="h-full w-full rounded-2xl overflow-hidden border border-[#262626] bg-[#090909]">
+            <div className="h-full w-full rounded-2xl overflow-hidden border border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#171717]">
               <DocumentViewer
                 filename={viewerDocName}
                 targetPage={viewerTargetPage}

@@ -4,6 +4,7 @@ import fitz
 
 from app.embed import chunk_text, store_chunks_batch, reset_collection, delete_document
 from app.database import add_document
+from app.rag_config import DEFAULT_RAG_CONFIG
 from services.document_parser import extract_text
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -31,7 +32,7 @@ def extract_pdf_text(pdf_path):
     return pages
 
 
-def ingest_document(file_path, reset_db=False, storage_key=None):
+def ingest_document(file_path, reset_db=False, storage_key=None, user_id="public"):
     """
     Ingest any supported document (.pdf, .docx, .pptx, .txt, .md) into ChromaDB and SQLite metadata store.
 
@@ -75,8 +76,12 @@ def ingest_document(file_path, reset_db=False, storage_key=None):
 
         total_characters += len(item_text)
 
-        # Chunk text using existing chunking logic
-        chunks = chunk_text(item_text)
+        # Chunk text using configured chunk size & overlap
+        chunks = chunk_text(
+            item_text,
+            max_chunk_size=DEFAULT_RAG_CONFIG.chunk_size,
+            overlap_size=DEFAULT_RAG_CONFIG.chunk_overlap,
+        )
         if not chunks:
             continue
 
@@ -131,6 +136,7 @@ def ingest_document(file_path, reset_db=False, storage_key=None):
         document_id=doc_id,
         storage_key=storage_key,
         indexing_status="completed",
+        user_id=user_id or "public",
     )
 
     print("===================================")

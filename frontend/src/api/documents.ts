@@ -9,10 +9,21 @@ export interface DocumentStats {
   storage_mb: number
 }
 
+export interface DocumentMetadataItem {
+  filename: string
+  extension: string
+  pages: number
+  chunks: number
+  file_size: number
+  indexing_status: string
+  uploaded_at: string
+}
+
 export interface ListDocumentsResponse {
   success: boolean
   count: number
   documents: string[]
+  items?: DocumentMetadataItem[]
   stats?: DocumentStats
 }
 

@@ -1,16 +1,16 @@
 import { useState, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { 
-  ChevronsLeft, 
-  ChevronsRight, 
+import {
+  ChevronsLeft,
+  ChevronsRight,
   Plus,
-  Compass,
-  Library, 
-  Boxes, 
-  GitCompare, 
-  Clock3, 
-  Sliders, 
-  Brain,
+  LayoutDashboard,
+  Library,
+  FolderKanban,
+  GitCompare,
+  Clock3,
+  Settings,
+  FileSearch,
   Search,
   MessageSquare,
   Trash2,
@@ -19,22 +19,15 @@ import {
   Edit3,
   Check,
   X,
-  MessageCircle,
-  FolderKanban,
   LogOut,
-  FileCheck2,
-  Layers,
-  Database
 } from 'lucide-react'
 import { useLocation, Link, useSearchParams, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext'
-import { useDocumentsList } from '@/api/documents'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Avatar } from '@/components/ui/avatar'
 import { cn } from '@/lib/utils'
-import { useChatSessions, useDeleteChatSession } from '@/api/chat'
-import type { ChatSessionItem } from '@/api/chat'
+import { useChatSessions, useDeleteChatSession, type ChatSessionItem } from '@/api/chat'
 
 interface SidebarProps {
   isCollapsed: boolean
@@ -43,35 +36,21 @@ interface SidebarProps {
   setIsMobileOpen: (open: boolean) => void
 }
 
-export function Sidebar({ 
-  isCollapsed, 
-  setIsCollapsed, 
-  isMobileOpen, 
-  setIsMobileOpen 
+export function Sidebar({
+  isCollapsed,
+  setIsCollapsed,
+  isMobileOpen,
+  setIsMobileOpen,
 }: SidebarProps) {
   const location = useLocation()
   const navigate = useNavigate()
   const { user, requestLogout } = useAuth()
-  const { data: docsData } = useDocumentsList()
-  const stats = docsData?.stats ?? {
-    files: docsData?.count ?? 0,
-    pages: 0,
-    chunks: 0,
-    storage_bytes: 0,
-    storage_mb: 0,
-  }
-  const storagePct = Math.min(100, Math.max(stats.files > 0 ? 2 : 0, (stats.storage_mb / 100) * 100))
+
   const [searchParams] = useSearchParams()
   const currentSessionId = searchParams.get('session_id')
 
-  // 1. Dual-Mode State Persisted in LocalStorage ('chats' | 'workspace')
-  const [sidebarMode, setSidebarMode] = useState<'chats' | 'workspace'>(() => {
-    return (localStorage.getItem('documind_sidebar_mode') as 'chats' | 'workspace') || 'chats'
-  })
-
+  const [showChatsDrawer, setShowChatsDrawer] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
-
-  // 2. Pinned & Renamed Sessions Local Storage State
   const [pinnedIds, setPinnedIds] = useState<Set<string>>(() => {
     try {
       const saved = localStorage.getItem('documind_pinned_sessions')
@@ -90,17 +69,11 @@ export function Sidebar({
     }
   })
 
-  // Inline Title Editing State
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null)
   const [editingTitleText, setEditingTitleText] = useState('')
 
   const { data: sessionsData, isLoading: isSessionsLoading } = useChatSessions()
   const deleteSessionMutation = useDeleteChatSession()
-
-  const handleModeChange = (mode: 'chats' | 'workspace') => {
-    setSidebarMode(mode)
-    localStorage.setItem('documind_sidebar_mode', mode)
-  }
 
   const togglePinSession = (sessionId: string) => {
     setPinnedIds((prev) => {
@@ -128,14 +101,15 @@ export function Sidebar({
     setEditingSessionId(null)
   }
 
-  // Group Filtered Sessions by Timeframe (Pinned, Today, Yesterday, Last 7 Days, Last Month)
   const groupedSessions = useMemo(() => {
     const rawList = sessionsData?.chats || []
-    const filtered = rawList.filter(s => {
+    const filtered = rawList.filter((s) => {
       const displayTitle = renamedTitles[s.session_id] || s.title || s.session_id
-      return !searchQuery.trim() || 
-        displayTitle.toLowerCase().includes(searchQuery.toLowerCase()) || 
+      return (
+        !searchQuery.trim() ||
+        displayTitle.toLowerCase().includes(searchQuery.toLowerCase()) ||
         s.session_id.toLowerCase().includes(searchQuery.toLowerCase())
+      )
     })
 
     const now = new Date()
@@ -147,482 +121,289 @@ export function Sidebar({
     const today: Array<ChatSessionItem & { displayTitle: string }> = []
     const yesterday: Array<ChatSessionItem & { displayTitle: string }> = []
     const last7Days: Array<ChatSessionItem & { displayTitle: string }> = []
-    const lastMonth: Array<ChatSessionItem & { displayTitle: string }> = []
+    const older: Array<ChatSessionItem & { displayTitle: string }> = []
 
-    for (const s of filtered) {
-      const displayTitle = renamedTitles[s.session_id] || s.title || 'Untitled Session'
-      const item = { ...s, displayTitle }
-
+    filtered.forEach((s) => {
+      const item = { ...s, displayTitle: renamedTitles[s.session_id] || s.title || s.session_id }
       if (pinnedIds.has(s.session_id)) {
         pinned.push(item)
-        continue
+        return
       }
+      const createdTs = s.created_at ? new Date(s.created_at.replace(' ', 'T') + 'Z').getTime() : Date.now()
+      if (createdTs >= todayStart) today.push(item)
+      else if (createdTs >= yesterdayStart) yesterday.push(item)
+      else if (createdTs >= sevenDaysAgo) last7Days.push(item)
+      else older.push(item)
+    })
 
-      const createdTime = s.created_at ? new Date(s.created_at.replace(' ', 'T')).getTime() : Date.now()
-
-      if (createdTime >= todayStart) {
-        today.push(item)
-      } else if (createdTime >= yesterdayStart) {
-        yesterday.push(item)
-      } else if (createdTime >= sevenDaysAgo) {
-        last7Days.push(item)
-      } else {
-        lastMonth.push(item)
-      }
-    }
-
-    return { pinned, today, yesterday, last7Days, lastMonth }
+    return { pinned, today, yesterday, last7Days, older }
   }, [sessionsData?.chats, searchQuery, pinnedIds, renamedTitles])
 
   const navItems = [
-    { label: 'Dashboard', icon: Compass, path: '/' },
-    { label: 'Knowledge Library', icon: Library, path: '/documents' },
-    { label: 'Workspaces', icon: Boxes, path: '/collections' },
-    { label: 'Analyze & Compare', icon: GitCompare, path: '/compare' },
-    { label: 'Activity', icon: Clock3, path: '/history' },
-    { label: 'Settings', icon: Sliders, path: '/settings' },
+    { path: '/chat', label: 'Chats', icon: MessageSquare, exact: false },
+    { path: '/', label: 'Workspace', icon: LayoutDashboard, exact: true },
+    { path: '/documents', label: 'Knowledge Library', icon: Library, exact: false },
+    { path: '/collections', label: 'Workspaces', icon: FolderKanban, exact: false },
+    { path: '/compare', label: 'Analyze & Compare', icon: GitCompare, exact: false },
+    { path: '/history', label: 'Activity', icon: Clock3, exact: false },
+    { path: '/settings', label: 'Settings', icon: Settings, exact: false },
   ]
 
-  // Render individual chat session item card
-  const renderSessionCard = (session: ChatSessionItem & { displayTitle: string }) => {
-    const isSelected = currentSessionId === session.session_id
-    const isPinned = pinnedIds.has(session.session_id)
-    const isEditing = editingSessionId === session.session_id
+  const isPathActive = (path: string, exact: boolean) => {
+    if (exact) return location.pathname === path
+    return location.pathname === path || location.pathname.startsWith(`${path}/`)
+  }
 
-    if (isEditing) {
-      return (
-        <div key={session.session_id} className="flex items-center gap-1 p-1 rounded-xl bg-[#1C1C1C] border border-[#333333]">
-          <Input
-            value={editingTitleText}
-            onChange={(e) => setEditingTitleText(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && saveRenameSession(session.session_id)}
-            autoFocus
-            className="h-7 text-xs bg-[#111111] border-[#2A2A2A] text-white px-2 py-0 focus-visible:ring-1 focus-visible:ring-white"
-          />
-          <button
-            onClick={() => saveRenameSession(session.session_id)}
-            className="p-1 rounded text-emerald-400 hover:bg-[#2A2A2A]"
-            title="Save Title"
-          >
-            <Check className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => setEditingSessionId(null)}
-            className="p-1 rounded text-[#71717A] hover:bg-[#2A2A2A]"
-            title="Cancel"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )
-    }
+  const handleNewSession = () => {
+    const newSessionId = `session_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`
+    navigate(`/chat?session_id=${newSessionId}`, { state: { newSession: Date.now() } })
+    setIsMobileOpen(false)
+  }
 
+  const renderSessionGroup = (title: string, items: Array<ChatSessionItem & { displayTitle: string }>) => {
+    if (!items.length) return null
     return (
-      <div
-        key={session.session_id}
-        className={cn(
-          "group relative flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all border select-none cursor-pointer",
-          isSelected
-            ? "bg-[#09090B] text-white border-[#09090B] dark:bg-white dark:text-black dark:border-white font-semibold shadow-xs"
-            : "bg-white dark:bg-[#0A0A0A] border-[#E2E8F0] dark:border-[#262626] text-[#52525B] dark:text-[#A1A1AA] hover:text-[#09090B] dark:hover:text-white hover:bg-[#F4F4F5] dark:hover:bg-[#141414]"
-        )}
-      >
-        <Link
-          to={`/chat?session_id=${encodeURIComponent(session.session_id)}`}
-          className="flex items-center gap-2.5 min-w-0 flex-1"
-        >
-          <MessageSquare className={cn("w-3.5 h-3.5 shrink-0 transition-colors", isSelected ? "text-white" : "text-[#667386] group-hover:text-[#F5F7FA]")} />
-          <span className="truncate text-xs font-medium max-w-[120px]" title={session.displayTitle}>
-            {session.displayTitle}
-          </span>
-        </Link>
-
-        {/* Hover Quick Actions */}
-        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.preventDefault()
-              e.stopPropagation()
-              togglePinSession(session.session_id)
-            }}
-            className={cn(
-              "p-1 rounded-md transition-colors",
-              isPinned
-                ? "text-amber-400 bg-amber-400/10"
-                : isSelected
-                ? "hover:bg-black/10 text-black"
-                : "hover:bg-[#262626] text-[#71717A] hover:text-white"
-            )}
-            title={isPinned ? "Unpin session" : "Pin session"}
-          >
-            <Pin className={cn("w-3 h-3", isPinned && "fill-current")} />
-          </button>
-
-          <button
-            type="button"
-            onClick={(e) => {
-              e.preventDefault()
-              e.stopPropagation()
-              startRenameSession(session.session_id, session.displayTitle)
-            }}
-            className={cn(
-              "p-1 rounded-md transition-colors",
-              isSelected ? "hover:bg-black/10 text-black" : "hover:bg-[#262626] text-[#71717A] hover:text-white"
-            )}
-            title="Rename session"
-          >
-            <Edit3 className="w-3 h-3" />
-          </button>
-
-          <button
-            type="button"
-            onClick={(e) => {
-              e.preventDefault()
-              e.stopPropagation()
-              deleteSessionMutation.mutate(session.session_id)
-            }}
-            className={cn(
-              "p-1 rounded-md transition-colors",
-              isSelected ? "hover:bg-black/10 text-black" : "hover:bg-[#262626] text-[#71717A] hover:text-red-400"
-            )}
-            title="Delete session"
-          >
-            <Trash2 className="w-3 h-3" />
-          </button>
-        </div>
+      <div className="space-y-1">
+        <p className="px-2 text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">{title}</p>
+        {items.map((item) => {
+          const isActive = location.pathname === '/chat' && currentSessionId === item.session_id
+          const isEditing = editingSessionId === item.session_id
+          return (
+            <div
+              key={item.session_id}
+              className={cn(
+                'group flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs transition-colors',
+                isActive
+                  ? 'bg-[#EFF6FF] dark:bg-[#172B45] text-[#171717] dark:text-[#F5F5F5] font-medium'
+                  : 'text-[#64748B] dark:text-[#B3B3B3] hover:bg-[#F1F5F9] dark:hover:bg-[#242424] hover:text-[#171717] dark:hover:text-[#F8FAFC]'
+              )}
+            >
+              {isEditing ? (
+                <div className="flex items-center gap-1 flex-1 min-w-0">
+                  <Input
+                    value={editingTitleText}
+                    onChange={(e) => setEditingTitleText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') saveRenameSession(item.session_id)
+                      if (e.key === 'Escape') setEditingSessionId(null)
+                    }}
+                    className="h-6 text-xs px-1.5 bg-white dark:bg-[#242424]"
+                    autoFocus
+                  />
+                  <button
+                    type="button"
+                    onClick={() => saveRenameSession(item.session_id)}
+                    className="p-0.5 text-emerald-600"
+                    title="Save"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingSessionId(null)}
+                    className="p-0.5 text-[#64748B]"
+                    title="Cancel"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigate(`/chat?session_id=${item.session_id}`)
+                      setIsMobileOpen(false)
+                    }}
+                    className="flex items-center gap-2 flex-1 min-w-0 text-left"
+                  >
+                    <MessageSquare
+                      className={cn(
+                        'w-3.5 h-3.5 shrink-0',
+                        isActive ? 'text-[#3B82F6]' : 'text-[#64748B]'
+                      )}
+                    />
+                    <span className="truncate">{item.displayTitle}</span>
+                  </button>
+                  <div className="hidden group-hover:flex items-center gap-0.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => togglePinSession(item.session_id)}
+                      className={cn('p-1 rounded hover:bg-black/5 dark:hover:bg-white/10', pinnedIds.has(item.session_id) && 'text-[#3B82F6]')}
+                      title="Pin"
+                    >
+                      <Pin className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startRenameSession(item.session_id, item.displayTitle)}
+                      className="p-1 rounded hover:bg-black/5 dark:hover:bg-white/10"
+                      title="Rename"
+                    >
+                      <Edit3 className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteSessionMutation.mutate(item.session_id)}
+                      className="p-1 rounded hover:bg-red-50 dark:hover:bg-red-950/30 hover:text-red-600"
+                      title="Delete"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )
+        })}
       </div>
     )
   }
 
-  const sidebarContent = (
-    <div className="flex flex-col h-full bg-[#0D0D0D] border-r border-[#262626] select-none text-neutral-300">
-      {/* 1. Brand Header */}
-      <div className="h-14 px-3.5 flex items-center justify-between border-b border-[#262626] relative shrink-0">
-        <Link to="/" className="flex items-center gap-2.5 overflow-hidden">
-          <div className="w-7 h-7 rounded-lg bg-[#7C3AED] flex items-center justify-center text-white shrink-0 shadow-xs">
-            <Brain className="w-4 h-4" />
-          </div>
-          <AnimatePresence mode="wait">
-            {!isCollapsed && (
-              <motion.span
-                initial={{ opacity: 0, x: -8 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -8 }}
-                transition={{ duration: 0.15 }}
-                className="font-bold text-sm text-white whitespace-nowrap tracking-tight"
-              >
-                DocuMind-AI
-              </motion.span>
-            )}
-          </AnimatePresence>
-        </Link>
-
+  const sidebarBody = (
+    <div className="flex flex-col h-full bg-white dark:bg-[#171717] border-r border-[#E5E7EB] dark:border-[#333333] text-[#171717] dark:text-[#F5F5F5] select-none">
+      {/* 1. Branding & Collapse Toggle */}
+      <div className={cn('h-14 px-3.5 flex items-center border-b border-[#E5E7EB] dark:border-[#333333] shrink-0', isCollapsed ? 'justify-center' : 'justify-between')}>
+        {!isCollapsed && (
+          <Link to="/" onClick={() => setIsMobileOpen(false)} className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-[#EFF6FF] dark:bg-[#172B45] border border-[#3B82F6]/20 flex items-center justify-center relative shrink-0">
+              <FileSearch className="w-4 h-4 text-[#3B82F6]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#F5C451] absolute -top-0.5 -right-0.5" />
+            </div>
+            <div className="flex items-baseline gap-1 truncate">
+              <span className="font-bold text-sm tracking-tight text-[#171717] dark:text-[#F5F5F5]">DocuMind</span>
+              <span className="font-bold text-sm tracking-tight text-[#3B82F6]">AI</span>
+            </div>
+          </Link>
+        )}
         <Button
           variant="ghost"
           size="icon"
           onClick={() => setIsCollapsed(!isCollapsed)}
-          className="hidden md:flex h-7 w-7 text-[#A1A1AA] hover:text-white hover:bg-[#181818] rounded-lg shrink-0"
-          title={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+          aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          className="hidden md:flex h-7 w-7 text-[#64748B] dark:text-[#B3B3B3] hover:text-[#171717] dark:hover:text-white hover:bg-[#F1F5F9] dark:hover:bg-[#242424] rounded-lg"
         >
           {isCollapsed ? <ChevronsRight className="w-4 h-4" /> : <ChevronsLeft className="w-4 h-4" />}
         </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => setIsMobileOpen(false)}
+          aria-label="Close navigation menu"
+          className="md:hidden h-7 w-7 text-[#64748B]"
+        >
+          <X className="w-4 h-4" />
+        </Button>
       </div>
 
-      {/* Main Scrollable Content */}
-      <div className="flex-1 flex flex-col justify-between overflow-y-auto px-2.5 py-3 space-y-4 scrollbar-thin">
-        <div className="space-y-3">
-          {/* 2. Primary Action Button: + New AI Session */}
-          <Button
-            type="button"
-            onClick={() => {
-              setIsMobileOpen(false)
-              navigate('/chat', { state: { newSession: Date.now() } })
-            }}
-            className={cn(
-              "w-full bg-[#4F6BED] hover:bg-[#617BF2] text-white font-semibold text-sm sm:text-base h-9 rounded-xl flex items-center gap-2 shadow-xs transition-colors border-0",
-              isCollapsed ? "justify-center px-0" : "justify-start px-3"
-            )}
-            title={isCollapsed ? "Start AI Session" : undefined}
-          >
-            <Plus className="w-4 h-4 shrink-0 stroke-[2.5]" />
-            {!isCollapsed && <span>New AI Session</span>}
-          </Button>
-
-          {!isCollapsed ? (
-            <>
-              {/* 3. Top Mode Segmented Switch: 💬 Chats | 📚 Workspace */}
-              <div className="grid grid-cols-2 p-0.5 rounded-xl bg-[#0E131C] border border-[#293241] text-xs">
-                <button
-                  type="button"
-                  onClick={() => handleModeChange('chats')}
-                  className={cn(
-                    "py-1.5 rounded-lg text-[11px] font-medium transition-all flex items-center justify-center gap-1.5 cursor-pointer",
-                    sidebarMode === 'chats'
-                      ? "bg-[#4F6BED] text-white font-semibold shadow-xs"
-                      : "text-[#9AA6B5] hover:text-[#F5F7FA]"
-                  )}
-                >
-                  <MessageCircle className="w-3.5 h-3.5" />
-                  <span>Chats</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleModeChange('workspace')}
-                  className={cn(
-                    "py-1.5 rounded-lg text-[11px] font-medium transition-all flex items-center justify-center gap-1.5 cursor-pointer",
-                    sidebarMode === 'workspace'
-                      ? "bg-[#4F6BED] text-white font-semibold shadow-xs"
-                      : "text-[#9AA6B5] hover:text-[#F5F7FA]"
-                  )}
-                >
-                  <FolderKanban className="w-3.5 h-3.5" />
-                  <span>Workspace</span>
-                </button>
-              </div>
-
-              {/* Dynamic Animated Content Container */}
-              <AnimatePresence mode="wait">
-                {sidebarMode === 'chats' ? (
-                  /* ====================================================
-                     CHATS MODE: Conversation History Only
-                     ==================================================== */
-                  <motion.div
-                    key="chats-mode"
-                    initial={{ opacity: 0, x: -6 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: 6 }}
-                    transition={{ duration: 0.15 }}
-                    className="space-y-3 pt-1"
-                  >
-                    {/* Search Conversations Input */}
-                    <div className="relative">
-                      <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#71717A] pointer-events-none" />
-                      <Input
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Search conversations..."
-                        className="pl-8 bg-[#141414] border-[#262626] text-xs h-8 rounded-xl text-white placeholder:text-[#71717A] focus-visible:ring-white/20"
-                      />
-                    </div>
-
-                    {/* Grouped Session List */}
-                    <div className="space-y-3 pt-1 max-h-[380px] overflow-y-auto scrollbar-thin pr-0.5">
-                      {isSessionsLoading ? (
-                        <div className="p-3 text-center text-xs text-[#71717A] flex items-center justify-center gap-2">
-                          <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
-                          <span>Loading conversations...</span>
-                        </div>
-                      ) : (sessionsData?.chats || []).length === 0 ? (
-                        <div className="p-3 text-center text-[11px] text-[#71717A] bg-[#141414] rounded-xl border border-[#262626]">
-                          No conversation history.
-                        </div>
-                      ) : (
-                        <>
-                          {/* Pinned */}
-                          {groupedSessions.pinned.length > 0 && (
-                            <div className="space-y-1">
-                              <div className="px-1 text-[10px] font-semibold text-amber-400 uppercase tracking-wider flex items-center gap-1">
-                                <Pin className="w-2.5 h-2.5 fill-current" />
-                                <span>Pinned</span>
-                              </div>
-                              <div className="space-y-1">{groupedSessions.pinned.map(renderSessionCard)}</div>
-                            </div>
-                          )}
-
-                          {/* Today */}
-                          {groupedSessions.today.length > 0 && (
-                            <div className="space-y-1">
-                              <div className="px-1 text-[10px] font-semibold text-[#71717A] uppercase tracking-wider">
-                                Today
-                              </div>
-                              <div className="space-y-1">{groupedSessions.today.map(renderSessionCard)}</div>
-                            </div>
-                          )}
-
-                          {/* Yesterday */}
-                          {groupedSessions.yesterday.length > 0 && (
-                            <div className="space-y-1">
-                              <div className="px-1 text-[10px] font-semibold text-[#71717A] uppercase tracking-wider">
-                                Yesterday
-                              </div>
-                              <div className="space-y-1">{groupedSessions.yesterday.map(renderSessionCard)}</div>
-                            </div>
-                          )}
-
-                          {/* Last 7 Days */}
-                          {groupedSessions.last7Days.length > 0 && (
-                            <div className="space-y-1">
-                              <div className="px-1 text-[10px] font-semibold text-[#71717A] uppercase tracking-wider">
-                                Last 7 Days
-                              </div>
-                              <div className="space-y-1">{groupedSessions.last7Days.map(renderSessionCard)}</div>
-                            </div>
-                          )}
-
-                          {/* Last Month */}
-                          {groupedSessions.lastMonth.length > 0 && (
-                            <div className="space-y-1">
-                              <div className="px-1 text-[10px] font-semibold text-[#71717A] uppercase tracking-wider">
-                                Last Month
-                              </div>
-                              <div className="space-y-1">{groupedSessions.lastMonth.map(renderSessionCard)}</div>
-                            </div>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  </motion.div>
-                ) : (
-                  /* ====================================================
-                     WORKSPACE MODE: Application Navigation Only
-                     ==================================================== */
-                  <motion.div
-                    key="workspace-mode"
-                    initial={{ opacity: 0, x: 6 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -6 }}
-                    transition={{ duration: 0.15 }}
-                    className="space-y-3 pt-1"
-                  >
-                    {/* Search Workspace Input */}
-                    <div className="relative">
-                      <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#71717A] pointer-events-none" />
-                      <Input
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Search workspace..."
-                        className="pl-8 bg-[#141414] border-[#262626] text-xs h-8 rounded-xl text-white placeholder:text-[#71717A] focus-visible:ring-white/20"
-                      />
-                    </div>
-
-                    {/* Navigation Links */}
-                    <div className="pt-1 space-y-1">
-                      {navItems
-                        .filter((item) => !searchQuery.trim() || item.label.toLowerCase().includes(searchQuery.toLowerCase()))
-                        .map((item) => {
-                          const isActive = location.pathname === item.path
-                          return (
-                            <Link key={item.path} to={item.path}>
-                              <div
-                                className={cn(
-                                  "flex items-center gap-3 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium transition-colors group relative",
-                                  isActive
-                                    ? "bg-[#4F6BED] text-white font-semibold shadow-xs"
-                                    : "text-[#52525B] dark:text-[#9AA6B5] hover:text-[#09090B] dark:hover:text-[#F5F7FA] hover:bg-[#F4F4F5] dark:hover:bg-[#1A2230]"
-                                )}
-                              >
-                                <item.icon className={cn("w-4 h-4 shrink-0 transition-colors", isActive ? "text-white" : "text-[#52525B] dark:text-[#9AA6B5] group-hover:text-[#09090B] dark:group-hover:text-[#F5F7FA]")} />
-                                <span className="truncate">{item.label}</span>
-                              </div>
-                            </Link>
-                          )
-                        })}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </>
-          ) : (
-            /* Collapsed Nav Icons */
-            <div className="flex flex-col items-center gap-2 py-2 border-b border-[#293241]">
-              {navItems.map((item) => {
-                const isActive = location.pathname === item.path
-                return (
-                  <Link key={item.path} to={item.path}>
-                    <div
-                      className={cn(
-                        "p-2 rounded-xl text-xs transition-colors flex items-center justify-center",
-                        isActive ? "bg-[#4F6BED] text-white font-semibold" : "text-[#52525B] dark:text-[#9AA6B5] hover:text-[#09090B] dark:hover:text-[#F5F7FA] hover:bg-[#F4F4F5] dark:hover:bg-[#1A2230]"
-                      )}
-                      title={item.label}
-                    >
-                      <item.icon className="w-4 h-4 shrink-0" />
-                    </div>
-                  </Link>
-                )
-              })}
-            </div>
+      {/* 2. New AI Session Button */}
+      <div className="p-3 shrink-0">
+        <Button
+          onClick={handleNewSession}
+          className={cn(
+            'w-full h-9 rounded-lg bg-[#171717] hover:bg-[#262626] dark:bg-white dark:hover:bg-[#E2E8F0] text-white dark:text-[#171717] font-medium text-xs shadow-none border-0 transition-colors flex items-center justify-center gap-2',
+            isCollapsed && 'px-0'
           )}
-        </div>
+          title="New AI Session"
+        >
+          <Plus className="w-4 h-4 shrink-0" />
+          {!isCollapsed && <span>New AI Session</span>}
+        </Button>
+      </div>
 
-        {/* Workspace Overview Stats (Live from uploaded documents) */}
-        {!isCollapsed && (
-          <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#262626] space-y-2.5 mt-auto">
-            <div className="px-1 text-[10px] font-semibold text-[#71717A] uppercase tracking-wider">
-              Workspace Overview
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="p-2.5 rounded-xl bg-white dark:bg-[#0A0A0A] border border-[#E2E8F0] dark:border-[#262626] space-y-1">
-                <div className="flex items-center gap-1.5 text-[11px] text-[#52525B] dark:text-[#A1A1AA]">
-                  <FileCheck2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-                  <span>Files</span>
-                </div>
-                <div className="text-lg font-bold text-[#09090B] dark:text-white leading-none">{stats.files}</div>
-                <div className="text-[10px] text-[#71717A]">Indexed</div>
-              </div>
-
-              <div className="p-2.5 rounded-xl bg-white dark:bg-[#0A0A0A] border border-[#E2E8F0] dark:border-[#262626] space-y-1">
-                <div className="flex items-center gap-1.5 text-[11px] text-[#52525B] dark:text-[#A1A1AA]">
-                  <Library className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400 shrink-0" />
-                  <span>Pages</span>
-                </div>
-                <div className="text-lg font-bold text-[#09090B] dark:text-white leading-none">{stats.pages}</div>
-                <div className="text-[10px] text-[#71717A]">Total</div>
-              </div>
-
-              <div className="p-2.5 rounded-xl bg-white dark:bg-[#0A0A0A] border border-[#E2E8F0] dark:border-[#262626] space-y-1">
-                <div className="flex items-center gap-1.5 text-[11px] text-[#52525B] dark:text-[#A1A1AA]">
-                  <Layers className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span>Chunks</span>
-                </div>
-                <div className="text-lg font-bold text-[#09090B] dark:text-white leading-none">{stats.chunks}</div>
-                <div className="text-[10px] text-[#71717A]">Total</div>
-              </div>
-
-              <div className="p-2.5 rounded-xl bg-white dark:bg-[#0A0A0A] border border-[#E2E8F0] dark:border-[#262626] space-y-1">
-                <div className="flex items-center gap-1.5 text-[11px] text-[#52525B] dark:text-[#A1A1AA]">
-                  <Database className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                  <span>Storage</span>
-                </div>
-                <div className="text-base font-bold text-[#09090B] dark:text-white leading-none">
-                  {stats.storage_mb.toFixed(2)} <span className="text-[10px] font-semibold">MB</span>
-                </div>
-                <div className="text-[10px] text-[#71717A]">Used</div>
-              </div>
-            </div>
-
-            {/* Storage Progress Bar */}
-            <div className="pt-1 space-y-1.5 px-0.5">
-              <div className="flex items-center justify-between text-[10px]">
-                <span className="font-semibold text-[#71717A] uppercase tracking-wider">Storage Used</span>
-                <span className="font-mono text-[#09090B] dark:text-white font-medium">
-                  {stats.storage_mb.toFixed(2)} MB / 100 MB
-                </span>
-              </div>
-              <div className="h-1.5 w-full rounded-full bg-[#E2E8F0] dark:bg-[#262626] overflow-hidden">
-                <div
-                  className="h-full bg-[#09090B] dark:bg-white rounded-full transition-all duration-300"
-                  style={{ width: `${storagePct}%` }}
+      {/* 3. Scrollable Primary Navigation + Optional Chat History */}
+      <div className="flex-1 overflow-y-auto px-2.5 pb-3 space-y-4">
+        <nav className="space-y-1">
+          {navItems.map((item) => {
+            const Icon = item.icon
+            const active = isPathActive(item.path, item.exact)
+            return (
+              <Link
+                key={item.path}
+                to={item.path}
+                onClick={() => setIsMobileOpen(false)}
+                title={isCollapsed ? item.label : undefined}
+                className={cn(
+                  'flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] transition-colors',
+                  active
+                    ? 'bg-[#EFF6FF] dark:bg-[#172B45] text-[#171717] dark:text-[#F5F5F5] font-semibold'
+                    : 'text-[#64748B] dark:text-[#B3B3B3] hover:bg-[#F8FAFC] dark:hover:bg-[#242424] hover:text-[#171717] dark:hover:text-[#F8FAFC] font-medium',
+                  isCollapsed && 'justify-center px-0'
+                )}
+              >
+                <Icon
+                  className={cn(
+                    'w-4 h-4 shrink-0',
+                    active ? 'text-[#3B82F6]' : 'text-[#64748B]'
+                  )}
                 />
+                {!isCollapsed && <span className="truncate">{item.label}</span>}
+              </Link>
+            )
+          })}
+        </nav>
+
+        {/* Recent Chats Accordion inside Sidebar */}
+        {!isCollapsed && (
+          <div className="pt-2 border-t border-[#E5E7EB] dark:border-[#333333] space-y-2">
+            <button
+              type="button"
+              onClick={() => setShowChatsDrawer((prev) => !prev)}
+              className="w-full px-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#B3B3B3] hover:text-[#171717] dark:hover:text-white"
+            >
+              <span>Recent Sessions</span>
+              <span className="text-[10px] font-mono bg-[#F8FAFC] dark:bg-[#242424] px-1.5 py-0.5 rounded border border-[#E5E7EB] dark:border-[#333333]">
+                {(sessionsData?.chats || []).length}
+              </span>
+            </button>
+
+            {(showChatsDrawer || location.pathname === '/chat') && (
+              <div className="space-y-2.5">
+                <div className="relative px-1">
+                  <Search className="w-3 h-3 absolute left-3 top-1/2 -translate-y-1/2 text-[#64748B]" />
+                  <Input
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Filter chats..."
+                    className="h-7 pl-7 text-xs bg-[#F8FAFC] dark:bg-[#242424] border-[#E5E7EB] dark:border-[#333333] rounded-md"
+                  />
+                </div>
+
+                {isSessionsLoading ? (
+                  <div className="flex items-center justify-center py-4 text-[#64748B]">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  </div>
+                ) : (sessionsData?.chats || []).length === 0 ? (
+                  <p className="px-2 py-2 text-xs text-[#64748B]">No chat sessions yet.</p>
+                ) : (
+                  <div className="space-y-2.5 max-h-60 overflow-y-auto pr-0.5">
+                    {renderSessionGroup('Pinned', groupedSessions.pinned)}
+                    {renderSessionGroup('Today', groupedSessions.today)}
+                    {renderSessionGroup('Yesterday', groupedSessions.yesterday)}
+                    {renderSessionGroup('Last 7 Days', groupedSessions.last7Days)}
+                    {renderSessionGroup('Older', groupedSessions.older)}
+                  </div>
+                )}
               </div>
-            </div>
+            )}
           </div>
         )}
       </div>
 
-      {/* User Profile Footer */}
-      <div className="p-2.5 border-t border-[#262626] shrink-0">
-        <div className={cn("flex items-center justify-between gap-2 p-2 rounded-xl bg-[#141414] border border-[#262626]", isCollapsed && "justify-center p-1")}>
-          <div className="flex items-center gap-2.5 min-w-0">
+      {/* 4. Bottom User Card (no duplicate workspace statistics) */}
+      <div className="p-3 border-t border-[#E5E7EB] dark:border-[#333333] shrink-0">
+        <div className={cn('flex items-center gap-2', isCollapsed ? 'justify-center' : 'justify-between')}>
+          <div className="flex items-center gap-2 min-w-0">
             <Avatar
-              fallback={(user?.name || 'U').split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase()}
-              className="h-7 w-7 text-[10px] shrink-0 bg-[#1E40AF] text-white border border-[#13294B]"
+              fallback={(user?.name || 'U').slice(0, 2).toUpperCase()}
+              className="h-7 w-7 text-[11px] font-semibold bg-[#EFF6FF] dark:bg-[#172B45] text-[#3B82F6] dark:text-[#60A5FA] border border-[#3B82F6]/20 shrink-0"
             />
             {!isCollapsed && (
-              <div className="flex flex-col truncate text-left">
-                <span className="text-xs font-semibold text-white truncate">{user?.name || 'User'}</span>
-                <span className="text-[10px] text-[#A1A1AA] truncate">{user?.email || ''}</span>
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-[#171717] dark:text-[#F5F5F5] truncate">
+                  {user?.name || 'Demo User'}
+                </p>
+                <p className="text-[10px] text-[#64748B] dark:text-[#B3B3B3] truncate">{user?.email || 'workspace'}</p>
               </div>
             )}
           </div>
@@ -631,7 +412,7 @@ export function Sidebar({
               variant="ghost"
               size="icon"
               onClick={requestLogout}
-              className="h-7 w-7 shrink-0 text-[#A1A1AA] hover:text-red-400"
+              className="h-7 w-7 text-[#64748B] dark:text-[#B3B3B3] hover:text-red-500 rounded-md shrink-0"
               title="Sign Out"
             >
               <LogOut className="w-3.5 h-3.5" />
@@ -644,37 +425,39 @@ export function Sidebar({
 
   return (
     <>
-      <motion.aside
-        animate={{ width: isCollapsed ? 64 : 240 }}
-        transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-        className="hidden md:block h-screen sticky top-0 z-30 shrink-0"
+      {/* Desktop Sidebar */}
+      <aside
+        className={cn(
+          'hidden md:block shrink-0 transition-all duration-200 sticky top-0 h-screen',
+          isCollapsed ? 'w-16' : 'w-64'
+        )}
       >
-        {sidebarContent}
-      </motion.aside>
+        {sidebarBody}
+      </aside>
 
+      {/* Mobile Drawer */}
       <AnimatePresence>
         {isMobileOpen && (
-          <>
+          <div className="fixed inset-0 z-50 md:hidden flex">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setIsMobileOpen(false)}
-              className="fixed inset-0 bg-black/80 backdrop-blur-xs z-40 md:hidden"
+              className="fixed inset-0 bg-black/40 backdrop-blur-xs"
             />
             <motion.aside
-              initial={{ x: '-100%' }}
+              initial={{ x: -280 }}
               animate={{ x: 0 }}
-              exit={{ x: '-100%' }}
-              transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-              className="fixed left-0 top-0 bottom-0 w-64 z-50 md:hidden"
+              exit={{ x: -280 }}
+              transition={{ duration: 0.2 }}
+              className="relative w-68 max-w-[85vw] h-full z-10"
             >
-              {sidebarContent}
+              {sidebarBody}
             </motion.aside>
-          </>
+          </div>
         )}
       </AnimatePresence>
     </>
   )
 }
-

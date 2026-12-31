@@ -18,9 +18,17 @@ from app.memory import (
 )
 from app.database import (
     collection_exists,
+    get_allowed_documents_for_user,
     get_collection_documents,
     link_conversation_documents,
     register_collection_session,
+)
+from app.security_guard import (
+    inspect_user_query,
+    log_security_event,
+    sanitize_retrieved_chunk,
+    validate_and_sanitize_output,
+    wrap_untrusted_evidence,
 )
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -1075,7 +1083,7 @@ ANALYSIS_MODES_CONFIG = {
 }
 
 
-def _prepare_rag_context(session_id, question, document=None, documents=None, analysis_mode=None, collection_id=None):
+def _prepare_rag_context(session_id, question, document=None, documents=None, analysis_mode=None, collection_id=None, user_id=None):
     """
     Shared retrieval, reranking, triage, and prompt construction for sync & streaming RAG.
     Returns either {"early_response": dict} or a context dict ready for Gemini generation.
@@ -1083,13 +1091,7 @@ def _prepare_rag_context(session_id, question, document=None, documents=None, an
     start_time = time.time()
     question = question.strip()
 
-    fallback_answer = (
-        "I couldn't find relevant information about this topic in your uploaded documents.\n\n"
-        "Try:\n"
-        "• Uploading a related document\n"
-        "• Rephrasing your question\n"
-        "• Selecting additional documents"
-    )
+    fallback_answer = "I couldn't find sufficient information about this in the uploaded document(s)."
 
     if not question:
         return {
@@ -1112,6 +1114,81 @@ def _prepare_rag_context(session_id, question, document=None, documents=None, an
                 "debug": None,
             }
         }
+
+    # Defense-in-depth Step 1: Input prompt-injection & secret-exfiltration check
+    query_check = inspect_user_query(question)
+    if query_check.blocked:
+        log_security_event(
+            "query_blocked",
+            severity="high",
+            user_id=user_id,
+            session_id=session_id,
+            details={"flags": query_check.flags},
+        )
+        return {
+            "early_response": {
+                "success": True,
+                "answer": query_check.reason,
+                "sources": [],
+                "confidence": 0,
+                "debug": {"security_flags": query_check.flags},
+            }
+        }
+
+    # Enforce user-level document isolation when user_id is specified
+    allowed_user_docs = get_allowed_documents_for_user(user_id) if user_id is not None else None
+    if allowed_user_docs is not None:
+        if document and document not in allowed_user_docs:
+            log_security_event(
+                "cross_user_doc_blocked",
+                severity="high",
+                user_id=user_id,
+                session_id=session_id,
+                details={"document": document},
+            )
+            return {
+                "early_response": {
+                    "success": True,
+                    "answer": "Access denied: the requested document is not available in your workspace.",
+                    "sources": [],
+                    "confidence": 0,
+                    "debug": {"security_flags": ["cross_user_access_blocked"]},
+                }
+            }
+        if documents and isinstance(documents, list):
+            filtered_user_docs = [d for d in documents if d in allowed_user_docs]
+            if not filtered_user_docs:
+                log_security_event(
+                    "cross_user_docs_blocked",
+                    severity="high",
+                    user_id=user_id,
+                    session_id=session_id,
+                    details={"count": len(documents)},
+                )
+                return {
+                    "early_response": {
+                        "success": True,
+                        "answer": "Access denied: the requested document(s) are not available in your workspace.",
+                        "sources": [],
+                        "confidence": 0,
+                        "debug": {"security_flags": ["cross_user_access_blocked"]},
+                    }
+                }
+            documents = filtered_user_docs
+        elif not document and not documents:
+            if not allowed_user_docs:
+                return {
+                    "early_response": {
+                        "success": True,
+                        "answer": fallback_answer,
+                        "sources": [],
+                        "confidence": 0,
+                        "debug": None,
+                    }
+                }
+            documents = list(allowed_user_docs)
+            if len(documents) == 1:
+                document = documents[0]
 
     try:
         # Enforce strict collection-scoped retrieval when collection_id is provided
@@ -1172,6 +1249,8 @@ def _prepare_rag_context(session_id, question, document=None, documents=None, an
         try:
             db_res = collection.get(include=["metadatas"])
             docs_set = set(m.get("document") for m in db_res.get("metadatas", []) if m)
+            if allowed_user_docs is not None:
+                docs_set = docs_set & allowed_user_docs
             documents_list = list(docs_set)
         except Exception:
             documents_list = []
@@ -1881,21 +1960,50 @@ def _prepare_rag_context(session_id, question, document=None, documents=None, an
             if top_s >= 0.55:
                 selected_candidates = [c for c in selected_candidates if float(c.get("score", 0.0)) >= 0.28]
 
-        # 5. Build prompt context within configured character budget
+        # 5. Build prompt context within configured character budget (with untrusted chunk sanitization)
         context_budget = 26000 if is_exhaustive_request else DEFAULT_RAG_CONFIG.max_context_chars
         context_parts = []
         used_chars = 0
+        chunk_threats_all = []
         for idx, item in enumerate(selected_candidates):
             doc_name = item["meta"].get("document", "Unknown Document")
             page_num = item["meta"].get("page", "Unknown Page")
-            snippet = item["doc"]
-            part = f"=== [Chunk {idx + 1}] (Source: {doc_name}, Page {page_num}) ===\n{snippet}"
+            sanitized_snippet, chunk_threats = sanitize_retrieved_chunk(item["doc"])
+            if chunk_threats:
+                chunk_threats_all.extend(chunk_threats)
+                item["doc"] = sanitized_snippet
+            part = f"=== [Chunk {idx + 1}] (Source: {doc_name}, Page {page_num}) ===\n{sanitized_snippet}"
             if used_chars + len(part) > context_budget and context_parts:
                 break
             context_parts.append(part)
             used_chars += len(part)
-            
-        context = "\n\n".join(context_parts)
+
+        if chunk_threats_all:
+            log_security_event(
+                "chunk_injection_sanitized",
+                severity="medium",
+                user_id=user_id,
+                session_id=session_id,
+                details={"threats": sorted(set(chunk_threats_all))},
+            )
+
+        context = wrap_untrusted_evidence(context_parts)
+
+        # Strict grounding abstention when no relevant document chunks exist (unless general knowledge explicitly requested)
+        explicit_general_req = any(
+            p in question.lower()
+            for p in ("general knowledge", "outside the document", "not from the pdf", "from your own knowledge")
+        )
+        if not context_parts and not explicit_general_req and len(comparison_docs) < 2:
+            return {
+                "early_response": {
+                    "success": True,
+                    "answer": fallback_answer,
+                    "sources": [],
+                    "confidence": 0,
+                    "debug": {"reason": "no_sufficient_document_evidence"},
+                }
+            }
         
         confidence = 100
         if selected_candidates:
@@ -2115,7 +2223,7 @@ def _prepare_rag_context(session_id, question, document=None, documents=None, an
         - **Prevent Unsupported Implementation Details**: If a document mentions a technology or technique without specifying its internal algorithm or architecture, do NOT claim the document specifies those details.
         - **Case A (Document covers the question)**: Prioritize uploaded document evidence. Synthesize naturally in your own words with `[Citation X]` placed close to the specific claim it supports (avoid repeating identical page citations unnecessarily).
         - **Case B (Document has partial or outline-only information)**: Present what the document explicitly states first with `[Citation X]`, note briefly if the document does not elaborate further, and then provide any helpful supplementary explanation clearly separated without `[Citation X]`.
-        - **Case C (Document does not contain the answer)**: State clearly upfront that the uploaded documents do not contain the answer, provide reliable general knowledge when appropriate, and NEVER invent or imply document citations.
+        - **Case C (Document does not contain the answer)**: If the user did not explicitly ask for external/general knowledge, respond strictly with: "I couldn't find sufficient information about this in the uploaded document(s)." Do NOT fabricate or guess document facts, and NEVER invent citations.
         - **Case D (Insufficient evidence in both)**: State the limitation clearly instead of guessing.
         - **Strict Topic Focus**: Ignore any retrieved chunk that is off-topic or from an unrelated document that merely shares a keyword. Never mix unrelated sections into the answer.
 
@@ -2165,9 +2273,9 @@ def _prepare_rag_context(session_id, question, document=None, documents=None, an
         }
 
 
-def ask_question(session_id, question, document=None, documents=None, analysis_mode=None, collection_id=None):
+def ask_question(session_id, question, document=None, documents=None, analysis_mode=None, collection_id=None, user_id=None):
     """Process a user's question synchronously using the shared RAG pipeline."""
-    ctx = _prepare_rag_context(session_id, question, document=document, documents=documents, analysis_mode=analysis_mode, collection_id=collection_id)
+    ctx = _prepare_rag_context(session_id, question, document=document, documents=documents, analysis_mode=analysis_mode, collection_id=collection_id, user_id=user_id)
     if "early_response" in ctx:
         return ctx["early_response"]
 
@@ -2175,7 +2283,7 @@ def ask_question(session_id, question, document=None, documents=None, analysis_m
     return _finalize_rag_answer(raw_answer=raw_answer, **ctx)
 
 
-def ask_question_stream(session_id, question, document=None, documents=None, request_id=None, analysis_mode=None, collection_id=None):
+def ask_question_stream(session_id, question, document=None, documents=None, request_id=None, analysis_mode=None, collection_id=None, user_id=None):
     """
     Generator yielding progressive SSE events tagged with request_id:
       - {"type": "status", "request_id": ..., "message": "Thinking..."}
@@ -2184,7 +2292,7 @@ def ask_question_stream(session_id, question, document=None, documents=None, req
       - {"type": "error", "request_id": ..., "message": "..."}
     """
     yield {"type": "status", "request_id": request_id, "message": "Thinking..."}
-    ctx = _prepare_rag_context(session_id, question, document=document, documents=documents, analysis_mode=analysis_mode, collection_id=collection_id)
+    ctx = _prepare_rag_context(session_id, question, document=document, documents=documents, analysis_mode=analysis_mode, collection_id=collection_id, user_id=user_id)
 
     if "early_response" in ctx:
         early = ctx["early_response"]
@@ -2323,6 +2431,19 @@ def _finalize_rag_answer(
 
     citation_verification = {"verified_claims": 0, "reassigned_citations": 0, "dropped_invalid_citations": 0}
     clean_answer = normalize_citation_tags(clean_answer)
+    clean_answer, output_flags = validate_and_sanitize_output(
+        clean_answer,
+        allowed_source_texts=[c.get("doc", "") for c in (selected_candidates or [])],
+        user_query=question,
+    )
+    if output_flags:
+        log_security_event(
+            "output_sanitized",
+            severity="medium",
+            session_id=session_id,
+            details={"flags": output_flags},
+        )
+
     if not selected_candidates:
         # Preserve Case C/D general-knowledge or limitation answer if Gemini generated one; strip any stray citation tags
         clean_answer = re.sub(r'\[(?:Citations?\s+)?\d+(?:\s*,\s*(?:Citations?\s*)?\d+)*\]', '', clean_answer, flags=re.IGNORECASE)

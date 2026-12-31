@@ -23,6 +23,13 @@ chroma_db/
 # Local SQLite Database
 documind.db
 documind.db-journal
+*.db-wal
+*.db-shm
+
+# Isolated local development data & runtime config/logs
+local_data/
+rag_config.json
+security_events.jsonl
 
 # Uploaded manual PDF files
 uploads/

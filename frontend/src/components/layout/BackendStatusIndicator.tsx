@@ -4,31 +4,34 @@ import { cn } from '@/lib/utils'
 export function BackendStatusIndicator() {
   const { data, isLoading, isError } = useHealthStatus(20000)
 
-  let dotColor = 'bg-amber-400 animate-pulse'
-  let label = 'Connecting...'
-  let titleText = 'Connecting to DocuMind-AI backend...'
-  let badgeStyle = 'border-[#262626] bg-[#111111] text-[#A1A1AA]'
+  let dotColor = 'bg-[#F5C451] animate-pulse'
+  let label = 'Connecting'
+  let titleText = 'Connecting to DocuMind AI backend...'
+  let badgeStyle =
+    'border-[#E5E7EB] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#242424] text-[#64748B] dark:text-[#B3B3B3]'
 
   if (isLoading) {
-    dotColor = 'bg-amber-400 animate-pulse'
-    label = 'Connecting...'
+    dotColor = 'bg-[#F5C451] animate-pulse'
+    label = 'Connecting'
   } else if (isError) {
-    dotColor = 'bg-[#DC2626]'
+    dotColor = 'bg-red-500'
     label = 'Offline'
     titleText = 'Backend is offline or unreachable'
-    badgeStyle = 'border-[#DC2626]/30 bg-[#DC2626]/10 text-red-400'
+    badgeStyle =
+      'border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/30 text-red-600 dark:text-red-400'
   } else if (data?.success || data?.status === 'healthy') {
-    dotColor = 'bg-[#8B7CF6] shadow-[0_0_8px_#8B7CF6]'
+    dotColor = 'bg-emerald-500'
     label = 'AI Ready'
     titleText = `Backend active (${data.version || 'v1.0.0'})`
-    badgeStyle = 'border-[#8B7CF6]/35 bg-[#24203D] text-[#8B7CF6]'
+    badgeStyle =
+      'border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] text-[#171717] dark:text-[#F5F5F5]'
   }
 
   return (
     <div
       title={titleText}
       className={cn(
-        'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border transition-colors shrink-0 select-none',
+        'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors shrink-0 select-none',
         badgeStyle
       )}
     >

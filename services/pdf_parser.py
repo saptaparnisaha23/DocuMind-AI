@@ -47,22 +47,39 @@ def parse_pdf(file_path: Path | str) -> Tuple[List[Dict[str, Any]], int, Dict[st
 
         pages = []
         total_text_length = 0
+        image_page_count = 0
 
         for page_num, page in enumerate(document, start=1):
             page_text = page.get_text() or ""
-            total_text_length += len(page_text.strip())
+            stripped_len = len(page_text.strip())
+            total_text_length += stripped_len
+            if stripped_len < 20 and len(page.get_images(full=False)) > 0:
+                image_page_count += 1
             pages.append({
                 "page": page_num,
                 "text": page_text
             })
 
         if total_text_length == 0:
+            if image_page_count > 0:
+                raise ValueError(
+                    "Scanned PDF detected: This PDF appears to be a scanned/image-only document "
+                    "without an OCR text layer. Please upload a text-based PDF or run OCR before uploading."
+                )
             raise ValueError("Empty document: No text could be extracted from PDF.")
+
+        scanned_warning = None
+        if image_page_count > 0 and (total_text_length / max(1, page_count)) < 25:
+            scanned_warning = (
+                f"Low extractable text ({image_page_count}/{page_count} page(s) appear image-based/scanned)."
+            )
 
         metadata = {
             "page_count": page_count,
             "slide_count": 0,
             "character_count": total_text_length,
+            "image_only_pages": image_page_count,
+            **({"scanned_warning": scanned_warning} if scanned_warning else {}),
         }
 
         return pages, page_count, metadata

@@ -1,5 +1,6 @@
-import { useLocation } from 'react-router-dom'
-import { Search, Menu, Bell, Sun, Moon, LogOut } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { Search, Menu, Sun, Moon, LogOut } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Avatar } from '@/components/ui/avatar'
@@ -13,7 +14,7 @@ interface NavbarProps {
 
 const routeTitles: Record<string, string> = {
   '/': 'Dashboard',
-  '/chat': 'AI Chat Workspace',
+  '/chat': 'Chats',
   '/documents': 'Knowledge Library',
   '/compare': 'Analyze & Compare',
   '/collections': 'Workspaces',
@@ -23,9 +24,16 @@ const routeTitles: Record<string, string> = {
 
 export function Navbar({ onMobileMenuClick }: NavbarProps) {
   const location = useLocation()
+  const navigate = useNavigate()
   const { theme, setTheme } = useTheme()
   const { user, requestLogout } = useAuth()
-  const currentTitle = routeTitles[location.pathname] || 'Workspace'
+  const [globalQuery, setGlobalQuery] = useState('')
+  const searchInputRef = useRef<HTMLInputElement>(null)
+
+  const currentTitle = location.pathname.startsWith('/collections/')
+    ? 'Workspace Detail'
+    : routeTitles[location.pathname] || 'Workspace'
+
   const initials = (user?.name || 'U')
     .split(' ')
     .map((p) => p[0])
@@ -33,74 +41,88 @@ export function Navbar({ onMobileMenuClick }: NavbarProps) {
     .slice(0, 2)
     .toUpperCase()
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        searchInputRef.current?.focus()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    const q = globalQuery.trim()
+    navigate(q ? `/documents?q=${encodeURIComponent(q)}` : '/documents')
+  }
+
   return (
-    <header className="h-14 px-4 md:px-6 flex items-center justify-between gap-4 sticky top-0 z-20 bg-[#090909]/95 backdrop-blur-md border-b border-[#262626] text-white select-none">
-      {/* Left Section: Mobile Menu & Clean Title + Status */}
-      <div className="flex items-center gap-3">
+    <header className="h-14 px-4 md:px-6 flex items-center justify-between gap-3 sticky top-0 z-20 bg-white/95 dark:bg-[#171717]/95 backdrop-blur-md border-b border-[#E5E7EB] dark:border-[#333333] text-[#171717] dark:text-[#F5F5F5] select-none">
+      {/* Left: Mobile Menu + Page Title + AI Ready */}
+      <div className="flex items-center gap-3 min-w-0">
         <Button
           variant="ghost"
           size="icon"
           onClick={onMobileMenuClick}
-          className="md:hidden text-[#A1A1AA] hover:text-white h-8 w-8"
+          aria-label="Open navigation menu"
+          className="md:hidden text-[#64748B] dark:text-[#B3B3B3] hover:text-[#171717] dark:hover:text-white h-8 w-8 shrink-0"
         >
           <Menu className="w-4 h-4" />
         </Button>
 
-        <div className="flex items-center gap-3">
-          <h1 className="font-bold text-base sm:text-lg text-white tracking-tight leading-snug">{currentTitle}</h1>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <h1 className="font-semibold text-base sm:text-lg text-[#171717] dark:text-[#F5F5F5] tracking-tight truncate">
+            {currentTitle}
+          </h1>
           <BackendStatusIndicator />
         </div>
-
       </div>
 
-      {/* Right Section: Global Search Bar & User Actions */}
-      <div className="flex items-center gap-2.5">
-        {/* Global Search Bar (Matching Mockup: Search documents, chats, or topics... ⌘K) */}
-        <div className="relative w-44 sm:w-64 md:w-80">
-          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#71717A] pointer-events-none" />
+      {/* Right: Functional Document Search, Theme Toggle, Profile & Logout */}
+      <div className="flex items-center gap-2">
+        <form onSubmit={handleSearchSubmit} className="relative hidden sm:block w-52 md:w-72">
+          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#B3B3B3] pointer-events-none" />
           <Input
-            placeholder="Search documents, chats, or topics..."
-            className="pl-9 pr-10 bg-[#141414] border-[#262626] text-xs h-8 rounded-xl text-white placeholder:text-[#71717A] focus-visible:ring-white/20"
+            ref={searchInputRef}
+            value={globalQuery}
+            onChange={(e) => setGlobalQuery(e.target.value)}
+            placeholder="Search documents..."
+            className="pl-9 pr-11 bg-[#F8FAFC] dark:bg-[#242424] border-[#E5E7EB] dark:border-[#333333] text-xs h-8 rounded-lg text-[#171717] dark:text-[#F5F5F5] placeholder:text-[#64748B] dark:text-[#B3B3B3] focus-visible:ring-[#3B82F6]/30"
           />
-          <kbd className="hidden md:inline-flex absolute right-2.5 top-1/2 -translate-y-1/2 items-center gap-0.5 rounded-md border border-[#262626] bg-[#1E1E1E] px-1.5 py-0.5 text-[10px] font-mono font-medium text-[#A1A1AA]">
+          <kbd className="hidden md:inline-flex absolute right-2 top-1/2 -translate-y-1/2 items-center rounded border border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#171717] px-1.5 py-0.5 text-[10px] font-mono text-[#64748B]">
             ⌘K
           </kbd>
-        </div>
+        </form>
 
-        {/* Theme Toggle Button */}
         <Button
           variant="ghost"
           size="icon"
           onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-          className="text-[#475569] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white hover:bg-[#E9EFF7] dark:hover:bg-[#0B1832] rounded-xl h-8 w-8 shrink-0"
+          className="text-[#64748B] dark:text-[#B3B3B3] hover:text-[#171717] dark:hover:text-white hover:bg-[#F1F5F9] dark:hover:bg-[#242424] rounded-lg h-8 w-8 shrink-0"
           title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
         >
           {theme === 'dark' ? (
-            <Sun className="w-4 h-4 text-amber-400 shrink-0" />
+            <Sun className="w-4 h-4 text-[#F5C451]" />
           ) : (
-            <Moon className="w-4 h-4 text-[#1E3A8A] shrink-0" />
+            <Moon className="w-4 h-4 text-[#171717]" />
           )}
         </Button>
 
-        {/* Notification Icon */}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="relative text-[#A1A1AA] hover:text-white hover:bg-[#181818] rounded-xl h-8 w-8 shrink-0"
-          title="Notifications"
+        <div
+          className="flex items-center gap-1.5 pl-1"
+          title={user ? `${user.name} (${user.email})` : 'Workspace User'}
         >
-          <Bell className="w-4 h-4" />
-          <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-white" />
-        </Button>
-
-        {/* User Avatar & Sign Out */}
-        <div className="flex items-center gap-1.5 pl-1" title={user ? `${user.name} (${user.email})` : 'User'}>
-          <Avatar fallback={initials} className="h-7 w-7 text-[10px] font-semibold bg-[#1E40AF] text-white border border-[#13294B] cursor-pointer hover:opacity-90 transition-opacity" />
+          <Avatar
+            fallback={initials}
+            className="h-7 w-7 text-[11px] font-semibold bg-[#171717] dark:bg-[#3B82F6] text-white border border-[#E5E7EB] dark:border-[#333333]"
+          />
           <Button
             variant="ghost"
             size="icon"
             onClick={requestLogout}
-            className="text-[#475569] dark:text-[#94A3B8] hover:text-red-500 dark:hover:text-red-400 rounded-xl h-8 w-8 shrink-0"
+            className="text-[#64748B] dark:text-[#B3B3B3] hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg h-8 w-8 shrink-0"
             title="Sign Out"
           >
             <LogOut className="w-4 h-4" />

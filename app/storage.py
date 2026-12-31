@@ -12,7 +12,15 @@ from pathlib import Path
 from typing import BinaryIO
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DATA_DIR = Path(os.getenv("DATA_DIR", str(PROJECT_ROOT))).resolve()
+_IS_RENDER = os.getenv("RENDER", "").lower() == "true"
+_EXPLICIT_DATA_DIR = os.getenv("DATA_DIR", "").strip()
+if _EXPLICIT_DATA_DIR:
+    DATA_DIR = Path(_EXPLICIT_DATA_DIR).resolve()
+elif _IS_RENDER:
+    DATA_DIR = PROJECT_ROOT.resolve()
+else:
+    # Isolate local development from any legacy root-level DB/uploads/chroma_db
+    DATA_DIR = (PROJECT_ROOT / "local_data").resolve()
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 UPLOADS_DIR = DATA_DIR / "uploads"

@@ -21,9 +21,11 @@ def safe_print(*args, **kwargs):
             pass
 
 import json
-from fastapi import FastAPI
+from fastapi import FastAPI, Header
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
+from app.security_guard import resolve_request_user_id
+from app.rag_config import get_public_rag_config, update_rag_config
 
 from app.database import initialize_database, get_conversation_documents
 from app.storage import DATA_DIR, DB_PATH, CHROMA_DIR, UPLOADS_DIR, s3_is_configured
@@ -105,7 +107,8 @@ def sync_uploaded_documents():
         print(f"Error syncing uploaded documents: {e}")
 
 
-sync_uploaded_documents()
+if os.getenv("RENDER", "").lower() == "true" or os.getenv("SYNC_EXISTING_UPLOADS", "").lower() in ("1", "true", "yes"):
+    sync_uploaded_documents()
 
 # Preload embedding model in background so first upload/query is instant
 def _preload_embedding_model():
@@ -132,6 +135,7 @@ class QuestionRequest(BaseModel):
     request_id: str | None = None
     analysis_mode: str | None = None
     collection_id: str | None = None
+    user_id: str | None = None
 
 
 @app.get("/")
@@ -149,6 +153,33 @@ def health():
         "success": True,
         "status": "healthy",
         "timestamp": datetime.now().isoformat()
+    }
+
+
+class RagConfigUpdateRequest(BaseModel):
+    chunk_size: int | None = None
+    chunk_overlap: int | None = None
+    default_top_k: int | None = None
+    max_total_chunks: int | None = None
+    max_context_chars: int | None = None
+    use_cross_encoder: bool | None = None
+
+
+@app.get("/rag-config")
+def get_rag_config():
+    return {
+        "success": True,
+        "config": get_public_rag_config(),
+    }
+
+
+@app.patch("/rag-config")
+def patch_rag_config(payload: RagConfigUpdateRequest):
+    updated = update_rag_config(payload.model_dump(exclude_none=True))
+    return {
+        "success": True,
+        "message": "RAG configuration updated.",
+        "config": updated,
     }
 
 @app.get("/chats")
@@ -189,8 +220,17 @@ def load_chat(session_id: str):
         "documents": get_conversation_documents(session_id),
     }
 @app.post("/ask")
-def ask(data: QuestionRequest):
+def ask(
+    data: QuestionRequest,
+    authorization: str | None = Header(default=None),
+    x_user_id: str | None = Header(default=None),
+):
     start_time = time.time()
+    user_id = resolve_request_user_id(
+        authorization=authorization,
+        x_user_id=x_user_id,
+        explicit_user_id=data.user_id,
+    )
     safe_print(f"\n[API Server] Incoming /ask Request received at {datetime.now().strftime('%H:%M:%S.%f')[:-3]}")
     safe_print(f"  Session ID: {data.session_id}")
     safe_print(f"  Question: '{data.question}'")
@@ -205,6 +245,7 @@ def ask(data: QuestionRequest):
             documents=data.documents,
             analysis_mode=data.analysis_mode,
             collection_id=data.collection_id,
+            user_id=user_id,
         )
     except Exception as e:
         import traceback
@@ -233,7 +274,16 @@ def ask(data: QuestionRequest):
 
 
 @app.post("/ask/stream")
-def ask_stream(data: QuestionRequest):
+def ask_stream(
+    data: QuestionRequest,
+    authorization: str | None = Header(default=None),
+    x_user_id: str | None = Header(default=None),
+):
+    user_id = resolve_request_user_id(
+        authorization=authorization,
+        x_user_id=x_user_id,
+        explicit_user_id=data.user_id,
+    )
     safe_print(f"\n[API Server] Incoming /ask/stream Request received at {datetime.now().strftime('%H:%M:%S.%f')[:-3]}")
     safe_print(f"  Session ID: {data.session_id} | Question: '{data.question}'")
 
@@ -248,6 +298,7 @@ def ask_stream(data: QuestionRequest):
                 request_id=req_id,
                 analysis_mode=data.analysis_mode,
                 collection_id=data.collection_id,
+                user_id=user_id,
             ):
                 yield f"data: {json.dumps(event)}\n\n"
         except Exception as err:

@@ -233,18 +233,18 @@ export default function CompareDocuments() {
   }
 
   const renderSlotCard = (slot: SlotTarget, selectedDoc: string | null, title: string, subtitle: string) => (
-    <Card className="border-[#262626] bg-[#151515] border-dashed rounded-2xl">
+    <Card className="border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] border-dashed rounded-2xl">
       <CardContent className="p-6 flex flex-col items-center justify-center text-center min-h-[180px] space-y-3">
-        <div className="w-10 h-10 rounded-2xl bg-[#1A1A1A] border border-[#262626] flex items-center justify-center text-[#A1A1AA]">
+        <div className="w-10 h-10 rounded-2xl bg-[#F1F5F9] dark:bg-[#242424] border border-[#E5E7EB] dark:border-[#333333] flex items-center justify-center text-[#64748B] dark:text-[#B3B3B3]">
           <FileText className="w-5 h-5" />
         </div>
         {selectedDoc ? (
           <>
             <div className="space-y-1 max-w-full px-2">
-              <p className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">
+              <p className="text-[11px] uppercase tracking-wider text-[#64748B] dark:text-[#B3B3B3]">
                 {slot === 'A' ? 'Primary Document (File A)' : 'Comparison Target (File B)'}
               </p>
-              <p className="text-xs font-semibold text-white break-all">{selectedDoc}</p>
+              <p className="text-xs font-semibold text-[#171717] dark:text-white break-all">{selectedDoc}</p>
             </div>
             <div className="flex items-center gap-2">
               <Button size="sm" variant="secondary" className="h-8 text-xs font-medium" onClick={() => openPicker(slot)}>
@@ -253,7 +253,7 @@ export default function CompareDocuments() {
               <Button
                 size="sm"
                 variant="ghost"
-                className="h-8 px-2.5 text-xs text-[#A1A1AA] hover:text-white"
+                className="h-8 px-2.5 text-xs text-[#64748B] dark:text-[#B3B3B3] hover:text-[#171717] dark:text-white"
                 onClick={() => {
                   if (slot === 'A') setDocA(null)
                   else setDocB(null)
@@ -267,8 +267,8 @@ export default function CompareDocuments() {
         ) : (
           <>
             <div className="space-y-1">
-              <p className="text-xs font-semibold text-white">{title}</p>
-              <p className="text-[11px] text-[#A1A1AA]">{subtitle}</p>
+              <p className="text-xs font-semibold text-[#171717] dark:text-white">{title}</p>
+              <p className="text-[11px] text-[#64748B] dark:text-[#B3B3B3]">{subtitle}</p>
             </div>
             <div className="flex items-center gap-2">
               <Button size="sm" variant="secondary" className="h-8 text-xs font-medium" onClick={() => openPicker(slot)}>
@@ -277,7 +277,7 @@ export default function CompareDocuments() {
               <Button
                 size="sm"
                 variant="ghost"
-                className="h-8 text-xs font-medium text-[#A1A1AA] hover:text-white border border-[#262626]"
+                className="h-8 text-xs font-medium text-[#64748B] dark:text-[#B3B3B3] hover:text-[#171717] dark:text-white border border-[#E5E7EB] dark:border-[#333333]"
                 onClick={() => openUploadForSlot(slot)}
               >
                 <UploadCloud className="w-3.5 h-3.5 mr-1.5" />
@@ -297,18 +297,18 @@ export default function CompareDocuments() {
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: 0.2 }}
-        className="flex-1 overflow-y-auto pr-1 space-y-6 pb-12 text-white"
+        className="flex-1 overflow-y-auto pr-1 space-y-6 pb-12 text-[#171717] dark:text-white"
       >
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-[#262626] pb-4">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-[#E5E7EB] dark:border-[#333333] pb-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#1D1D1D] text-white flex items-center justify-center border border-[#262626]">
+            <div className="w-9 h-9 rounded-xl bg-[#EFF6FF] dark:bg-[#172B45] text-[#171717] dark:text-white flex items-center justify-center border border-[#E5E7EB] dark:border-[#333333]">
               <GitCompare className="w-5 h-5" />
             </div>
-            <h1 className="text-xl font-bold tracking-tight text-white">Analyze & Compare</h1>
+            <h1 className="text-xl font-bold tracking-tight text-[#171717] dark:text-white">Analyze & Compare</h1>
           </div>
-          <p className="text-xs text-[#A1A1AA]">
+          <p className="text-xs text-[#64748B] dark:text-[#B3B3B3]">
             Perform side-by-side comparative analysis, delta extraction, and key topic contrasts.
           </p>
         </div>
@@ -316,14 +316,14 @@ export default function CompareDocuments() {
           <Button
             variant="secondary"
             onClick={() => openUploadForSlot(null)}
-            className="h-9 px-3.5 text-xs font-medium rounded-xl flex items-center gap-2 border border-[#262626]"
+            className="h-9 px-3.5 text-xs font-medium rounded-xl flex items-center gap-2 border border-[#E5E7EB] dark:border-[#333333]"
           >
             <UploadCloud className="w-4 h-4" />
             <span>Upload Document</span>
           </Button>
           <Button
             onClick={handleNewComparison}
-            className="h-9 px-4 text-xs font-semibold bg-white text-black hover:bg-[#F4F4F5] rounded-xl flex items-center gap-2 border-0"
+            className="h-9 px-4 text-xs font-semibold bg-[#171717] text-white hover:bg-[#262626] dark:bg-white dark:text-[#171717] dark:hover:bg-[#E2E8F0] rounded-xl flex items-center gap-2 border-0"
           >
             <Plus className="w-4 h-4 stroke-[2.5]" />
             <span>New Comparison</span>
@@ -339,20 +339,20 @@ export default function CompareDocuments() {
 
       {/* Comparison Controls / Empty State */}
       {docA && docB ? (
-        <Card className="border-[#262626] bg-[#151515] rounded-2xl">
+        <Card className="border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] rounded-2xl">
           <CardContent className="p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm font-semibold text-white">Ready to Compare</h2>
-                <p className="text-xs text-[#A1A1AA]">
-                  Comparing <span className="text-white font-medium">{docA}</span> against{' '}
-                  <span className="text-white font-medium">{docB}</span>
+                <h2 className="text-sm font-semibold text-[#171717] dark:text-white">Ready to Compare</h2>
+                <p className="text-xs text-[#64748B] dark:text-[#B3B3B3]">
+                  Comparing <span className="text-[#171717] dark:text-white font-medium">{docA}</span> against{' '}
+                  <span className="text-[#171717] dark:text-white font-medium">{docB}</span>
                 </p>
               </div>
               <Button
                 onClick={handleRunComparison}
                 disabled={isComparing}
-                className="h-9 px-5 text-xs bg-white text-black hover:bg-[#F4F4F5] rounded-xl flex items-center gap-2 font-semibold border-0"
+                className="h-9 px-5 text-xs bg-[#171717] text-white hover:bg-[#262626] dark:bg-white dark:text-[#171717] dark:hover:bg-[#E2E8F0] rounded-xl flex items-center gap-2 font-semibold border-0"
               >
                 {isComparing ? (
                   <>
@@ -370,7 +370,7 @@ export default function CompareDocuments() {
 
             <div className="space-y-3">
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-[#09090B] dark:text-white">
+                <label className="text-xs font-semibold text-[#09090B] dark:text-[#171717] dark:text-white">
                   Analysis Mode
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
@@ -386,8 +386,8 @@ export default function CompareDocuments() {
                         }}
                         className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
                           isSelected
-                            ? 'bg-zinc-900 dark:bg-white text-white dark:text-black border-zinc-900 dark:border-white'
-                            : 'bg-white dark:bg-[#0A0A0A] text-[#09090B] dark:text-white border-[#E2E8F0] dark:border-[#262626] hover:border-[#71717A]'
+                            ? 'bg-zinc-900 dark:bg-white text-[#171717] dark:text-white dark:text-black border-zinc-900 dark:border-white'
+                            : 'bg-white dark:bg-[#171717] text-[#09090B] dark:text-[#171717] dark:text-white border-[#E2E8F0] dark:border-[#333333] hover:border-[#71717A]'
                         }`}
                       >
                         <div className="text-xs font-semibold leading-snug">{m.label}</div>
@@ -414,18 +414,18 @@ export default function CompareDocuments() {
                   value={customPrompt}
                   onChange={(e) => setCustomPrompt(e.target.value)}
                   placeholder="Optional focus (e.g., Compare only the methodologies, or find inconsistencies in figures)..."
-                  className="bg-[#F8FAFC] dark:bg-[#0A0A0A] border-[#E2E8F0] dark:border-[#262626] text-xs text-[#09090B] dark:text-white placeholder:text-[#71717A]"
+                  className="bg-[#F8FAFC] dark:bg-[#171717] border-[#E2E8F0] dark:border-[#333333] text-xs text-[#09090B] dark:text-[#171717] dark:text-white placeholder:text-[#64748B]"
                 />
               </div>
             </div>
 
             {result && (
-              <div className="pt-4 border-t border-[#262626] space-y-3">
-                <div className="flex items-center justify-between text-[11px] text-[#A1A1AA]">
-                  <span className="font-medium text-white">{result.modeLabel || 'Comparative Analysis'}</span>
+              <div className="pt-4 border-t border-[#E5E7EB] dark:border-[#333333] space-y-3">
+                <div className="flex items-center justify-between text-[11px] text-[#64748B] dark:text-[#B3B3B3]">
+                  <span className="font-medium text-[#171717] dark:text-white">{result.modeLabel || 'Comparative Analysis'}</span>
                   {result.responseTime && <span>Generated in {result.responseTime}</span>}
                 </div>
-                <div className="rounded-xl bg-white dark:bg-[#0A0A0A] border border-[#E2E8F0] dark:border-[#262626] p-4 text-xs leading-relaxed">
+                <div className="rounded-xl bg-white dark:bg-[#171717] border border-[#E2E8F0] dark:border-[#333333] p-4 text-xs leading-relaxed">
                   <MarkdownRenderer
                     content={result.answer}
                     sources={mappedSources}
@@ -433,10 +433,10 @@ export default function CompareDocuments() {
                   />
                 </div>
                 {mappedSources.length > 0 && (
-                  <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#262626] space-y-2">
+                  <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#333333] space-y-2">
                     <div className="flex items-center gap-1.5">
-                      <FileText className="w-3.5 h-3.5 text-[#09090B] dark:text-white" />
-                      <span className="text-[11px] font-bold text-[#09090B] dark:text-white uppercase tracking-wider">
+                      <FileText className="w-3.5 h-3.5 text-[#09090B] dark:text-[#171717] dark:text-white" />
+                      <span className="text-[11px] font-bold text-[#09090B] dark:text-[#171717] dark:text-white uppercase tracking-wider">
                         Sources & Citations
                       </span>
                     </div>
@@ -446,13 +446,13 @@ export default function CompareDocuments() {
                           key={`${src.docName}-${src.page}-${idx}`}
                           type="button"
                           onClick={() => openCitationInViewer(src)}
-                          className="text-xs px-3 py-1.5 rounded-xl bg-[#F4F4F5] dark:bg-[#141414] hover:bg-[#E4E4E7] dark:hover:bg-[#262626] border border-[#E2E8F0] dark:border-[#262626] text-[#09090B] dark:text-white transition-all flex items-center gap-2 font-medium shadow-xs cursor-pointer"
+                          className="text-xs px-3 py-1.5 rounded-xl bg-[#F4F4F5] dark:bg-[#242424] hover:bg-[#E4E4E7] dark:hover:bg-[#E5E7EB] dark:bg-[#242424] border border-[#E2E8F0] dark:border-[#333333] text-[#09090B] dark:text-[#171717] dark:text-white transition-all flex items-center gap-2 font-medium shadow-xs cursor-pointer"
                         >
-                          <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-zinc-900 dark:bg-white !text-white dark:!text-black font-mono text-[10px] font-bold shrink-0">
+                          <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-zinc-900 dark:bg-white !text-[#171717] dark:text-white dark:!text-black font-mono text-[10px] font-bold shrink-0">
                             {src.rank ?? idx + 1}
                           </span>
                           <span className="truncate max-w-[160px] font-medium">{src.docName}</span>
-                          <span className="text-[10px] font-mono text-[#52525B] dark:text-[#A1A1AA] bg-white dark:bg-[#0A0A0A] px-1.5 py-0.5 rounded border border-[#E2E8F0] dark:border-[#262626]">
+                          <span className="text-[10px] font-mono text-[#52525B] dark:text-[#A1A1AA] bg-white dark:bg-[#171717] px-1.5 py-0.5 rounded border border-[#E2E8F0] dark:border-[#333333]">
                             Page {src.page}
                           </span>
                         </button>
@@ -465,21 +465,21 @@ export default function CompareDocuments() {
           </CardContent>
         </Card>
       ) : (
-        <Card className="border-[#262626] bg-[#151515] p-10 text-center rounded-2xl">
+        <Card className="border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] p-10 text-center rounded-2xl">
           <div className="py-8 flex flex-col items-center justify-center space-y-4 max-w-md mx-auto">
-            <div className="w-14 h-14 rounded-2xl bg-[#1A1A1A] border border-[#262626] flex items-center justify-center text-white">
+            <div className="w-14 h-14 rounded-2xl bg-[#F1F5F9] dark:bg-[#242424] border border-[#E5E7EB] dark:border-[#333333] flex items-center justify-center text-[#171717] dark:text-white">
               <ArrowRightLeft className="w-6 h-6" />
             </div>
             <div className="space-y-1.5">
-              <h2 className="text-sm font-semibold text-white tracking-tight">No Documents Selected for Comparison</h2>
-              <p className="text-xs text-[#A1A1AA] leading-relaxed">
+              <h2 className="text-sm font-semibold text-[#171717] dark:text-white tracking-tight">No Documents Selected for Comparison</h2>
+              <p className="text-xs text-[#64748B] dark:text-[#B3B3B3] leading-relaxed">
                 Select two documents to generate comparative summaries, diff matrices, and key topic contrasts.
               </p>
             </div>
             <Button
               size="sm"
               onClick={() => openPicker(!docA ? 'A' : 'B')}
-              className="h-9 px-5 text-xs bg-white text-black hover:bg-[#F4F4F5] rounded-xl flex items-center gap-2 font-medium border-0"
+              className="h-9 px-5 text-xs bg-[#171717] text-white hover:bg-[#262626] dark:bg-white dark:text-[#171717] dark:hover:bg-[#E2E8F0] rounded-xl flex items-center gap-2 font-medium border-0"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>Select Documents to Compare</span>
@@ -496,20 +496,20 @@ export default function CompareDocuments() {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-lg rounded-2xl border border-[#262626] bg-[#111111] p-5 shadow-2xl space-y-4 text-white"
+              className="w-full max-w-lg rounded-2xl border border-[#E5E7EB] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#171717] p-5 shadow-2xl space-y-4 text-[#171717] dark:text-white"
             >
-              <div className="flex items-center justify-between border-b border-[#262626] pb-3">
+              <div className="flex items-center justify-between border-b border-[#E5E7EB] dark:border-[#333333] pb-3">
                 <div>
-                  <h3 className="text-sm font-semibold text-white">
+                  <h3 className="text-sm font-semibold text-[#171717] dark:text-white">
                     Select {pickerSlot === 'A' ? 'Primary Document (File A)' : 'Comparison Target (File B)'}
                   </h3>
-                  <p className="text-xs text-[#A1A1AA]">Choose an indexed document or upload a new one</p>
+                  <p className="text-xs text-[#64748B] dark:text-[#B3B3B3]">Choose an indexed document or upload a new one</p>
                 </div>
                 <Button
                   variant="ghost"
                   size="icon"
                   onClick={() => setPickerSlot(null)}
-                  className="h-7 w-7 text-[#71717A] hover:text-white rounded-lg"
+                  className="h-7 w-7 text-[#64748B] dark:text-[#B3B3B3] hover:text-[#171717] dark:text-white rounded-lg"
                 >
                   <X className="w-4 h-4" />
                 </Button>
@@ -517,19 +517,19 @@ export default function CompareDocuments() {
 
               <div className="flex items-center gap-2">
                 <div className="relative flex-1">
-                  <Search className="w-3.5 h-3.5 text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Search className="w-3.5 h-3.5 text-[#64748B] dark:text-[#B3B3B3] absolute left-3 top-1/2 -translate-y-1/2" />
                   <Input
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search workspace documents..."
-                    className="pl-8 h-9 bg-[#161616] border-[#262626] text-xs text-white placeholder:text-[#71717A]"
+                    className="pl-8 h-9 bg-white dark:bg-[#242424] border-[#E5E7EB] dark:border-[#333333] text-xs text-[#171717] dark:text-white placeholder:text-[#64748B]"
                   />
                 </div>
                 <Button
                   size="sm"
                   variant="secondary"
                   onClick={() => refetchDocs()}
-                  className="h-9 px-2.5 border border-[#262626]"
+                  className="h-9 px-2.5 border border-[#E5E7EB] dark:border-[#333333]"
                   title="Refresh document list"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
@@ -537,7 +537,7 @@ export default function CompareDocuments() {
                 <Button
                   size="sm"
                   onClick={() => openUploadForSlot(pickerSlot)}
-                  className="h-9 px-3 text-xs bg-white text-black hover:bg-[#F4F4F5] font-medium border-0"
+                  className="h-9 px-3 text-xs bg-[#171717] text-white hover:bg-[#262626] dark:bg-white dark:text-[#171717] dark:hover:bg-[#E2E8F0] font-medium border-0"
                 >
                   <UploadCloud className="w-3.5 h-3.5 mr-1.5" />
                   Upload
@@ -546,13 +546,13 @@ export default function CompareDocuments() {
 
               <div className="max-h-64 overflow-y-auto space-y-1.5 pr-1">
                 {isLoadingDocs ? (
-                  <div className="py-8 flex items-center justify-center text-xs text-[#A1A1AA] gap-2">
+                  <div className="py-8 flex items-center justify-center text-xs text-[#64748B] dark:text-[#B3B3B3] gap-2">
                     <Loader2 className="w-4 h-4 animate-spin" />
                     <span>Loading documents...</span>
                   </div>
                 ) : filteredDocuments.length === 0 ? (
                   <div className="py-8 text-center space-y-2">
-                    <p className="text-xs text-[#A1A1AA]">
+                    <p className="text-xs text-[#64748B] dark:text-[#B3B3B3]">
                       {documents.length === 0
                         ? 'No documents found in your workspace yet.'
                         : 'No documents match your search.'}
@@ -580,15 +580,15 @@ export default function CompareDocuments() {
                         type="button"
                         onClick={() => handleSelectDocument(filename)}
                         disabled={isSelectedOther}
-                        className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl bg-[#161616] hover:bg-[#1E1E1E] disabled:opacity-50 disabled:cursor-not-allowed border border-[#262626] text-left transition-colors"
+                        className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl bg-white dark:bg-[#242424] hover:bg-[#F1F5F9] dark:bg-[#242424] disabled:opacity-50 disabled:cursor-not-allowed border border-[#E5E7EB] dark:border-[#333333] text-left transition-colors"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <FileText className="w-4 h-4 text-[#A1A1AA] shrink-0" />
-                          <span className="text-xs text-white truncate">{filename}</span>
+                          <FileText className="w-4 h-4 text-[#64748B] dark:text-[#B3B3B3] shrink-0" />
+                          <span className="text-xs text-[#171717] dark:text-white truncate">{filename}</span>
                         </div>
                         {isSelectedCurrent && <Check className="w-4 h-4 text-emerald-400 shrink-0" />}
                         {isSelectedOther && (
-                          <span className="text-[10px] text-[#71717A] shrink-0">
+                          <span className="text-[10px] text-[#64748B] dark:text-[#B3B3B3] shrink-0">
                             Selected as {pickerSlot === 'A' ? 'File B' : 'File A'}
                           </span>
                         )}
@@ -612,7 +612,7 @@ export default function CompareDocuments() {
 
       {/* Right-Side Document Viewer Split Panel */}
       {isViewerOpen && (
-        <div className="hidden lg:block w-[44%] h-full rounded-2xl overflow-hidden border border-[#13294B] shrink-0">
+        <div className="hidden lg:block w-[44%] h-full rounded-2xl overflow-hidden border border-[#3B82F6]/30 shrink-0">
           <DocumentViewer
             filename={viewerDocName}
             targetPage={viewerTargetPage}

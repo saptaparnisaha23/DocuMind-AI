@@ -9,8 +9,7 @@ export function DashboardLayout() {
   const [isMobileOpen, setIsMobileOpen] = useState(false)
 
   return (
-    <div className="min-h-screen flex bg-[#F3F6FA] dark:bg-[#000000] text-[#0F172A] dark:text-[#F8FAFC] font-sans transition-colors duration-200">
-      {/* Animated Collapsible Sidebar */}
+    <div className="min-h-screen flex bg-[#F8FAFC] dark:bg-[#111111] text-[#171717] dark:text-[#F5F5F5] font-sans transition-colors duration-200 overflow-x-hidden">
       <Sidebar
         isCollapsed={isCollapsed}
         setIsCollapsed={setIsCollapsed}
@@ -18,10 +17,9 @@ export function DashboardLayout() {
         setIsMobileOpen={setIsMobileOpen}
       />
 
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 bg-[#F3F6FA] dark:bg-[#000000]">
+      <div className="flex-1 flex flex-col min-w-0 bg-[#F8FAFC] dark:bg-[#111111]">
         <Navbar onMobileMenuClick={() => setIsMobileOpen(true)} />
-        <main className="flex-1 p-4 md:p-6 overflow-y-auto bg-[#F3F6FA] dark:bg-[#000000]">
+        <main className="flex-1 p-4 md:p-6 lg:p-8 overflow-y-auto bg-[#F8FAFC] dark:bg-[#111111]">
           <Outlet />
         </main>
       </div>

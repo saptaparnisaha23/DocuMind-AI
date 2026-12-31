@@ -270,17 +270,22 @@ def rerank_candidates(
     if not candidates:
         return []
 
+    rerank_fallback = False
     if config.use_cross_encoder:
-        ce = _get_cross_encoder(config.cross_encoder_model)
-        if ce is not None:
-            try:
+        try:
+            ce = _get_cross_encoder(config.cross_encoder_model)
+            if ce is not None:
                 pairs = [(query, c["doc"]) for c in candidates]
                 ce_scores = ce.predict(pairs)
                 for c, s in zip(candidates, ce_scores):
                     c["rerank_score"] = float(1.0 / (1.0 + math.exp(-float(s))))
+                    c["rerank_method"] = "cross_encoder"
                 return sorted(candidates, key=lambda x: -x["rerank_score"])
-            except Exception:
-                pass
+            rerank_fallback = True
+            print("[Retrieve] CrossEncoder unavailable; falling back to hybrid multi-signal reranker.")
+        except Exception as exc:
+            rerank_fallback = True
+            print(f"[Retrieve] CrossEncoder rerank failed ({exc}); falling back to hybrid multi-signal reranker.")
 
     q_tokens = _tokenize(query)
     q_bigrams = {f"{q_tokens[i]} {q_tokens[i+1]}" for i in range(len(q_tokens) - 1)}
@@ -300,6 +305,9 @@ def rerank_candidates(
         entity_bonus = min(0.12, 0.06 * entity_hits) if q_entities else 0.0
 
         cand["rerank_score"] = round(0.55 * sem_score + 0.35 * bm25_norm + phrase_bonus + entity_bonus, 4)
+        cand["rerank_method"] = "hybrid_fallback" if rerank_fallback else "hybrid"
+        if rerank_fallback:
+            cand["rerank_fallback"] = True
 
     return sorted(candidates, key=lambda x: -x["rerank_score"])
 
