@@ -13,6 +13,72 @@ interface MarkdownRendererProps {
   onCitationClick?: (source: CitationSource) => void
 }
 
+const ClaimTextContext = React.createContext<string>('')
+
+const STOPWORDS = new Set([
+  'the', 'and', 'for', 'with', 'from', 'that', 'this', 'are', 'was', 'were',
+  'have', 'has', 'had', 'not', 'but', 'you', 'your', 'all', 'can', 'her',
+  'his', 'its', 'our', 'their', 'they', 'them', 'into', 'than', 'then',
+  'also', 'such', 'like', 'using', 'used', 'based', 'which', 'when', 'where',
+  'who', 'how', 'why', 'what', 'more', 'most', 'some', 'any', 'each',
+])
+
+function extractPlainText(node: React.ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(extractPlainText).join(' ')
+  if (React.isValidElement(node)) {
+    const props = node.props as { children?: React.ReactNode; href?: string }
+    if (props?.href && props.href.startsWith('#citation-')) return ''
+    return extractPlainText(props?.children)
+  }
+  return ''
+}
+
+function findBestMatchingSnippet(claimText: string, chunkText?: string, fallback?: string): string | undefined {
+  const cleanChunk = (chunkText || '').replace(/<[^>]+>/g, '').trim()
+  if (!cleanChunk || !claimText || claimText.trim().length < 6) {
+    return fallback || (cleanChunk ? cleanChunk.slice(0, 240) : undefined)
+  }
+
+  const claimTokens = new Set(
+    (claimText.toLowerCase().match(/[a-z0-9]{3,}/g) || []).filter((t) => !STOPWORDS.has(t))
+  )
+  if (claimTokens.size === 0) {
+    return fallback || cleanChunk.slice(0, 240)
+  }
+
+  const segments = cleanChunk
+    .split(/(?:\n+|(?<=[.!?])\s+)/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 12)
+
+  if (segments.length === 0) {
+    return fallback || cleanChunk.slice(0, 240)
+  }
+
+  let bestSeg = ''
+  let bestScore = 0
+  for (const seg of segments) {
+    const segTokens = new Set(seg.toLowerCase().match(/[a-z0-9]{3,}/g) || [])
+    let score = 0
+    claimTokens.forEach((tok) => {
+      if (segTokens.has(tok)) {
+        // Boost longer technical terms / proper nouns / numbers
+        score += tok.length >= 6 || /\d/.test(tok) ? 2.5 : 1.0
+      }
+    })
+    if (score > bestScore) {
+      bestScore = score
+      bestSeg = seg
+    }
+  }
+
+  if (bestScore >= 1.5 && bestSeg) {
+    return bestSeg.length > 260 ? `${bestSeg.slice(0, 260).trim()}...` : bestSeg
+  }
+  return fallback || cleanChunk.slice(0, 240)
+}
+
 interface CitationPillProps {
   rank: number
   source?: CitationSource
@@ -20,6 +86,7 @@ interface CitationPillProps {
 }
 
 const CitationPill: React.FC<CitationPillProps> = ({ rank, source, onClick }) => {
+  const claimText = React.useContext(ClaimTextContext)
   const [isHovered, setIsHovered] = useState(false)
   const [isPinned, setIsPinned] = useState(false)
   const containerRef = React.useRef<HTMLSpanElement>(null)
@@ -40,10 +107,19 @@ const CitationPill: React.FC<CitationPillProps> = ({ rank, source, onClick }) =>
   const quality = source ? getMatchQuality(source) : { label: 'High Match', badgeClass: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' }
   const showPopover = (isHovered || isPinned) && Boolean(source)
 
+  const specificSnippet = React.useMemo(() => {
+    if (!source) return undefined
+    const fallback = source.matched_text || source.snippet?.replace(/<[^>]+>/g, '')
+    return findBestMatchingSnippet(claimText, source.snippet, fallback)
+  }, [claimText, source])
+
   const handleOpenSource = (e: React.MouseEvent) => {
     e.stopPropagation()
     if (source && onClick) {
-      onClick(source)
+      onClick({
+        ...source,
+        matched_text: specificSnippet || source.matched_text,
+      })
     }
     setIsPinned(false)
     setIsHovered(false)
@@ -99,9 +175,9 @@ const CitationPill: React.FC<CitationPillProps> = ({ rank, source, onClick }) =>
             )}
           </div>
 
-          {(source.matched_text || source.snippet) && (
-            <p className="text-[11px] text-[#09090B] dark:text-[#E4E4E7] line-clamp-4 leading-relaxed font-sans p-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#141414] border border-[#E2E8F0] dark:border-[#262626]">
-              "{source.matched_text || source.snippet?.replace(/<[^>]+>/g, '')}"
+          {specificSnippet && (
+            <p className="text-[11px] text-[#171717] dark:text-[#F5F5F5] line-clamp-4 leading-relaxed font-sans p-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#191919] border border-[#E5E7EB] dark:border-[#383838]">
+              "{specificSnippet}"
             </p>
           )}
 
@@ -242,9 +318,11 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, cla
             </h3>
           ),
           p: ({ children }) => (
-            <p className="text-[17px] leading-[1.7] my-3.5 text-[#09090B] dark:text-white font-normal">
-              {children}
-            </p>
+            <ClaimTextContext.Provider value={extractPlainText(children)}>
+              <p className="text-[17px] leading-[1.7] my-3.5 text-[#171717] dark:text-[#F5F5F5] font-normal">
+                {children}
+              </p>
+            </ClaimTextContext.Provider>
           ),
           ul: ({ children }) => (
             <ul className="list-disc list-outside space-y-2.5 my-4 pl-6 text-[17px] text-[#09090B] dark:text-white">
@@ -257,9 +335,11 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, cla
             </ol>
           ),
           li: ({ children }) => (
-            <li className="text-[17px] leading-[1.7] text-[#09090B] dark:text-white">
-              {children}
-            </li>
+            <ClaimTextContext.Provider value={extractPlainText(children)}>
+              <li className="text-[17px] leading-[1.7] text-[#171717] dark:text-[#F5F5F5]">
+                {children}
+              </li>
+            </ClaimTextContext.Provider>
           ),
           blockquote: ({ children }) => (
             <blockquote className="border-l-4 border-[#CBD5E1] dark:border-[#3A3A3A] bg-[#F8FAFC] dark:bg-[#111111] pl-4 py-3 my-4 text-[#3F3F46] dark:text-[#D4D4D4] italic rounded-r-xl text-[16px] leading-[1.7]">
