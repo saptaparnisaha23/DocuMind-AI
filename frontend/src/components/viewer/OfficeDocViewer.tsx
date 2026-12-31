@@ -151,10 +151,28 @@ export const OfficeDocViewer: React.FC<OfficeDocViewerProps> = ({
             <span>Loading document preview...</span>
           </div>
         ) : error ? (
-          <div className="max-w-md mx-auto mt-8 rounded-xl border border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#1E1E1E] p-5 space-y-3 text-center">
-            <AlertCircle className="w-6 h-6 text-amber-500 mx-auto" />
-            <p className="text-xs text-[#64748B] dark:text-[#C0C0C0]">{error}</p>
-            <Button size="sm" onClick={handleDownload} className="text-xs">
+          <div className="max-w-md mx-auto mt-6 rounded-xl border border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#1E1E1E] p-5 space-y-4">
+            <div className="flex items-center gap-2.5">
+              <AlertCircle className="w-5 h-5 text-[#F5C451] shrink-0" />
+              <div>
+                <h4 className="text-xs font-semibold text-[#171717] dark:text-[#F5F5F5]">{filename}</h4>
+                <p className="text-[11px] text-[#64748B] dark:text-[#C0C0C0]">
+                  Full document preview is unavailable ({error}). Showing cited passage below.
+                </p>
+              </div>
+            </div>
+            {highlightText && (
+              <div className="p-3.5 rounded-lg bg-[#F8FAFC] dark:bg-[#242424] border border-[#E5E7EB] dark:border-[#383838] text-xs leading-relaxed">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#A1A1AA] block mb-1.5">
+                  Cited Source Highlight
+                </span>
+                <mark className="bg-[#F5C451]/45 dark:bg-[#F5C451]/30 text-[#171717] dark:text-[#F5F5F5] px-1 py-0.5 rounded">
+                  {highlightText}
+                </mark>
+              </div>
+            )}
+            <Button size="sm" onClick={handleDownload} className="w-full text-xs bg-[#171717] text-white hover:bg-[#262626]">
+              <Download className="w-3.5 h-3.5 mr-1.5" />
               Download Native File
             </Button>
           </div>

@@ -208,6 +208,35 @@ def get_document_preview(
         except Exception as err:
             raise HTTPException(status_code=400, detail=f"Failed to preview '{unquoted}': {str(err)}")
 
+    # Fallback: reconstruct pages from indexed ChromaDB chunks if native file is unavailable
+    try:
+        from app.embed import get_chroma_collection
+        coll = get_chroma_collection()
+        res = coll.get(where={"document": unquoted}, include=["documents", "metadatas"])
+        docs = res.get("documents", [])
+        metas = res.get("metadatas", [])
+        if docs:
+            by_page: dict[int, list[tuple[int, str]]] = {}
+            for text, meta in zip(docs, metas):
+                p = int((meta or {}).get("page", 1) or 1)
+                c = int((meta or {}).get("chunk", 1) or 1)
+                by_page.setdefault(p, []).append((c, text))
+            reconstructed = [
+                {
+                    "page": p,
+                    "text": "\n\n".join(t for _, t in sorted(items, key=lambda x: x[0])),
+                }
+                for p, items in sorted(by_page.items())
+            ]
+            return {
+                "success": True,
+                "filename": unquoted,
+                "pages": reconstructed,
+                "page_count": len(reconstructed),
+            }
+    except Exception:
+        pass
+
     raise HTTPException(status_code=404, detail=f"Document file '{filename}' not found.")
 
 
