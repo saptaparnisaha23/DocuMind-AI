@@ -182,6 +182,7 @@ export const DocumentViewer: React.FC<DocumentViewerProps> = ({
               documentUrl={fileUrl}
               filename={filename}
               fileType={fileCategory}
+              targetPage={targetPage}
               highlightText={highlightText}
             />
           )}

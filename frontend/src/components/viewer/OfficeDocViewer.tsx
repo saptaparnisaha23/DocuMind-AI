@@ -1,20 +1,117 @@
-import React from 'react'
-import { FileText, Download, Sparkles, BookOpen } from 'lucide-react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { FileText, Download, Loader2, AlertCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import apiClient from '@/api/client'
 
 interface OfficeDocViewerProps {
   documentUrl: string
   filename: string
   fileType: 'DOCX' | 'PPTX' | string
+  targetPage?: number
   highlightText?: string
+}
+
+interface PreviewPage {
+  page?: number
+  slide?: number
+  text: string
+}
+
+function renderHighlightedText(text: string, highlight?: string, markRef?: React.RefObject<HTMLElement | null>) {
+  if (!highlight || !highlight.trim()) return text
+  const cleanNeedle = highlight.trim().replace(/^["']|["']$/g, '')
+  if (cleanNeedle.length < 4) return text
+
+  const lowerText = text.toLowerCase()
+  const lowerNeedle = cleanNeedle.toLowerCase()
+  let idx = lowerText.indexOf(lowerNeedle)
+  let matchLen = cleanNeedle.length
+
+  // Fall back to matching the first distinctive 40-char phrase if exact snippet wraps across paragraphs
+  if (idx === -1 && cleanNeedle.length > 35) {
+    const shortNeedle = cleanNeedle.slice(0, 45).trim()
+    idx = lowerText.indexOf(shortNeedle.toLowerCase())
+    matchLen = shortNeedle.length
+  }
+
+  if (idx === -1) return text
+
+  const before = text.slice(0, idx)
+  const matched = text.slice(idx, idx + matchLen)
+  const after = text.slice(idx + matchLen)
+
+  return (
+    <>
+      {before}
+      <mark
+        ref={markRef as React.RefObject<HTMLElement>}
+        className="bg-[#F5C451]/55 dark:bg-[#F5C451]/35 text-[#171717] dark:text-[#F5F5F5] px-1 py-0.5 rounded font-medium"
+      >
+        {matched}
+      </mark>
+      {after}
+    </>
+  )
 }
 
 export const OfficeDocViewer: React.FC<OfficeDocViewerProps> = ({
   documentUrl,
   filename,
   fileType,
+  targetPage = 1,
   highlightText,
 }) => {
+  const [pages, setPages] = useState<PreviewPage[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const markRef = useRef<HTMLElement | null>(null)
+  const pageRefs = useRef<Record<number, HTMLDivElement | null>>({})
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setError(null)
+    apiClient
+      .get<unknown, { success: boolean; pages: PreviewPage[] }>(
+        `/documents/${encodeURIComponent(filename)}/preview`
+      )
+      .then((res) => {
+        if (!active) return
+        setPages(res.pages || [])
+      })
+      .catch((err: unknown) => {
+        if (!active) return
+        const msg = (err as { message?: string })?.message || 'Unable to load document preview.'
+        setError(msg)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [filename])
+
+  const firstMatchedPageIndex = useMemo(() => {
+    if (!highlightText || !highlightText.trim()) return -1
+    const clean = highlightText.trim().replace(/^["']|["']$/g, '').toLowerCase()
+    const probe = clean.length > 40 ? clean.slice(0, 40) : clean
+    return pages.findIndex((p) => (p.text || '').toLowerCase().includes(probe))
+  }, [pages, highlightText])
+
+  useEffect(() => {
+    if (loading || pages.length === 0) return
+    const timer = setTimeout(() => {
+      if (markRef.current) {
+        markRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      } else if (targetPage && pageRefs.current[targetPage]) {
+        pageRefs.current[targetPage]?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }
+    }, 100)
+    return () => clearTimeout(timer)
+  }, [loading, pages, targetPage, highlightText])
+
   const handleDownload = () => {
     const a = document.createElement('a')
     a.href = documentUrl
@@ -25,65 +122,67 @@ export const OfficeDocViewer: React.FC<OfficeDocViewerProps> = ({
   }
 
   return (
-    <div className="h-full flex flex-col bg-[#090909] text-white overflow-hidden select-none">
+    <div className="h-full flex flex-col bg-[#F8FAFC] dark:bg-[#111111] text-[#171717] dark:text-[#F5F5F5] overflow-hidden">
       {/* Toolbar */}
-      <div className="p-2.5 bg-[#141414] border-b border-[#262626] flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2">
-          <FileText className="w-4 h-4 text-white" />
-          <span className="text-xs font-semibold truncate max-w-[200px] text-white">{filename}</span>
-          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#202020] text-[#A1A1AA] border border-[#2D2D2D]">
+      <div className="p-2.5 bg-white dark:bg-[#171717] border-b border-[#E5E7EB] dark:border-[#383838] flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <FileText className="w-4 h-4 text-[#3B82F6] dark:text-[#60A5FA] shrink-0" />
+          <span className="text-xs font-semibold truncate max-w-[200px]">{filename}</span>
+          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#EFF6FF] dark:bg-[#172B45] text-[#3B82F6] dark:text-[#60A5FA] shrink-0">
             {fileType.toUpperCase()}
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <Button
-            size="sm"
-            onClick={handleDownload}
-            className="h-7 text-xs bg-white text-black hover:bg-[#F4F4F5] font-medium px-3 flex items-center gap-1.5"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Download</span>
-          </Button>
-        </div>
+        <Button
+          size="sm"
+          onClick={handleDownload}
+          className="h-7 text-xs bg-[#171717] hover:bg-[#262626] text-white dark:bg-[#242424] dark:hover:bg-[#2E2E2E] dark:text-[#F5F5F5] border border-transparent dark:border-[#383838] font-medium px-3 flex items-center gap-1.5 shrink-0"
+        >
+          <Download className="w-3.5 h-3.5" />
+          <span>Download</span>
+        </Button>
       </div>
 
-      {/* Office Document Content Overview */}
-      <div className="flex-1 overflow-y-auto p-6 flex flex-col items-center justify-center scrollbar-thin bg-[#0D0D0D]">
-        <div className="max-w-md w-full bg-[#111111] border border-[#262626] rounded-2xl p-6 space-y-5 text-center shadow-2xl">
-          <div className="w-12 h-12 rounded-2xl bg-[#1A1A1A] border border-[#2D2D2D] flex items-center justify-center text-white mx-auto">
-            <BookOpen className="w-6 h-6 text-white" />
+      {/* Document Pages / Slides Content */}
+      <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+        {loading ? (
+          <div className="h-full flex flex-col items-center justify-center gap-2 text-xs text-[#64748B] dark:text-[#C0C0C0]">
+            <Loader2 className="w-5 h-5 animate-spin text-[#3B82F6]" />
+            <span>Loading document preview...</span>
           </div>
-
-          <div className="space-y-1.5">
-            <h3 className="text-sm font-bold text-white tracking-tight">{filename}</h3>
-            <p className="text-xs text-[#A1A1AA] leading-relaxed">
-              Office format (<span className="font-mono text-white">{fileType}</span>) parsed and indexed by DocuMind-AI retrieval engine.
-            </p>
+        ) : error ? (
+          <div className="max-w-md mx-auto mt-8 rounded-xl border border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#1E1E1E] p-5 space-y-3 text-center">
+            <AlertCircle className="w-6 h-6 text-amber-500 mx-auto" />
+            <p className="text-xs text-[#64748B] dark:text-[#C0C0C0]">{error}</p>
+            <Button size="sm" onClick={handleDownload} className="text-xs">
+              Download Native File
+            </Button>
           </div>
-
-          {highlightText && (
-            <div className="space-y-1 text-left pt-2 border-t border-[#262626]">
-              <span className="text-[10px] uppercase font-semibold text-[#71717A] block">Reference Text Snippet:</span>
-              <div className="p-3 rounded-xl bg-[#171717] border border-[#262626] font-mono text-xs text-neutral-300 leading-relaxed">
-                "{highlightText}"
+        ) : (
+          pages.map((p, idx) => {
+            const pageNum = p.page || p.slide || idx + 1
+            const shouldAttachMark =
+              firstMatchedPageIndex === idx || (firstMatchedPageIndex === -1 && pageNum === targetPage)
+            return (
+              <div
+                key={pageNum}
+                ref={(el) => {
+                  pageRefs.current[pageNum] = el
+                }}
+                className="rounded-xl border border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#1E1E1E] p-5 space-y-2.5 shadow-2xs"
+              >
+                <div className="flex items-center justify-between border-b border-[#E5E7EB] dark:border-[#383838] pb-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#A1A1AA]">
+                    {fileType === 'PPTX' ? `Slide ${pageNum}` : `Page ${pageNum}`}
+                  </span>
+                </div>
+                <div className="text-xs sm:text-[13px] leading-relaxed whitespace-pre-wrap text-[#171717] dark:text-[#F5F5F5] select-text">
+                  {renderHighlightedText(p.text || '', highlightText, shouldAttachMark ? markRef : undefined)}
+                </div>
               </div>
-            </div>
-          )}
-
-          <div className="pt-3 border-t border-[#262626] flex items-center justify-between text-xs text-[#71717A]">
-            <span className="flex items-center gap-1">
-              <Sparkles className="w-3.5 h-3.5 text-[#A1A1AA]" />
-              RAG Chunk Indexed
-            </span>
-            <button
-              onClick={handleDownload}
-              className="text-white hover:underline font-medium text-xs flex items-center gap-1"
-            >
-              <Download className="w-3 h-3" /> Download Native File
-            </button>
-          </div>
-        </div>
+            )
+          })
+        )}
       </div>
     </div>
   )

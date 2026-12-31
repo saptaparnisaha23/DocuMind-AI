@@ -165,6 +165,52 @@ def get_document_file(
     )
 
 
+@router.get("/documents/{filename}/preview")
+def get_document_preview(
+    filename: str,
+    authorization: str | None = Header(default=None),
+    x_user_id: str | None = Header(default=None),
+):
+    """
+    Return extracted page/slide text for document preview & citation highlighting
+    (especially for DOCX/PPTX/TXT/MD formats).
+    """
+    from urllib.parse import unquote
+    from services.document_parser import extract_text
+
+    unquoted = unquote(filename)
+    user_id = resolve_request_user_id(authorization=authorization, x_user_id=x_user_id)
+    owner = get_document_owner(unquoted) or get_document_owner(filename)
+    if owner and owner != "public" and owner != user_id:
+        log_security_event("unauthorized_file_access", severity="high", user_id=user_id, details={"filename": unquoted})
+        raise HTTPException(status_code=403, detail="Access denied: document belongs to another user.")
+
+    storage_key = get_document_storage_key(unquoted) or get_document_storage_key(filename)
+    file_path = ensure_local_file(unquoted, storage_key) or ensure_local_file(filename, storage_key)
+
+    if not file_path or not file_path.exists():
+        candidates = [
+            f for f in UPLOAD_FOLDER.iterdir()
+            if f.is_file() and f.name.lower() in (unquoted.lower(), unquoted.replace("_", " ").lower(), unquoted.replace(" ", "_").lower())
+        ]
+        if candidates:
+            file_path = candidates[0]
+
+    if file_path and file_path.exists():
+        try:
+            parsed = extract_text(file_path)
+            return {
+                "success": True,
+                "filename": file_path.name,
+                "pages": parsed.get("pages", []),
+                "page_count": parsed.get("page_count", 1),
+            }
+        except Exception as err:
+            raise HTTPException(status_code=400, detail=f"Failed to preview '{unquoted}': {str(err)}")
+
+    raise HTTPException(status_code=404, detail=f"Document file '{filename}' not found.")
+
+
 @router.get("/documents")
 def list_documents(
     authorization: str | None = Header(default=None),
