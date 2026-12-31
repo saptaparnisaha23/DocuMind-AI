@@ -1850,7 +1850,14 @@ def _prepare_rag_context(session_id, question, document=None, documents=None, an
                 "all categories", "different types", "all the concepts", "from each"
             )
         )
-        is_practice_request = any(
+        is_sequential_extraction = any(
+            p in low_q for p in (
+                "extract all question", "all questions", "all numbered question",
+                "list all question", "every question", "questions in order",
+                "extract question", "all numerical question",
+            )
+        )
+        is_practice_request = is_sequential_extraction or any(
             p in low_q for p in (
                 "practice question", "practice questions", "more question", "more practice",
                 "remaining question", "new question", "questions from", "questions of each",
@@ -1902,7 +1909,10 @@ def _prepare_rag_context(session_id, question, document=None, documents=None, an
                 except Exception:
                     pass
             if exhaustive_cands:
-                if is_practice_request and not is_multi_category_request:
+                if is_sequential_extraction:
+                    # Strictly preserve original document page + chunk order for sequential question extraction
+                    exhaustive_cands.sort(key=lambda c: (int(c["meta"].get("page", 1) or 1), int(c["meta"].get("chunk", 1) or 1)))
+                elif is_practice_request and not is_multi_category_request:
                     # Put question-bearing pages first while preserving page order within groups
                     exhaustive_cands.sort(key=lambda c: (-c["score"], int(c["meta"].get("page", 1) or 1)))
                 selected_candidates = merge_adjacent_chunks(exhaustive_cands)[:30]
@@ -2162,7 +2172,8 @@ def _prepare_rag_context(session_id, question, document=None, documents=None, an
             3. {source_policy}
             4. {solution_policy}
             5. Never alter numerical values, units, or MCQ options of extracted PDF questions, and attach `[Citation X]` with the exact PDF page for every extracted concept and question.
-            6. If no additional unprovided questions remain in the PDF, state that honestly and offer clearly labeled AI-generated practice questions.{prev_q_block}
+            6. SEQUENTIAL EXTRACTION RULE: When extracting numbered questions from a document, preserve the exact original sequence (e.g., 1..N) in document page order—never reorder by retrieval relevance, never combine separate questions, never skip or duplicate questions, and verify total count against the source.
+            7. If no additional unprovided questions remain in the PDF, state that honestly and offer clearly labeled AI-generated practice questions.{prev_q_block}
             """
 
         # 6. Prompt Engineering
@@ -2252,7 +2263,8 @@ def _prepare_rag_context(session_id, question, document=None, documents=None, an
         3. **Supplementary general knowledge**: Helpful conceptual or implementation details NOT present in the uploaded document → introduce naturally with wording such as `**Additional explanation:**` or `For further understanding:`, and **NEVER** attach `[Citation X]` to supplementary general-knowledge statements.
 
         - **Technical Precision (No Misleading Simplification)**: Preserve exact technical distinctions between related concepts (e.g., training vs. inference, parallel masked execution vs. sequential autoregressive generation, raw vs. scaled vs. normalized/softmax values, full vs. partial/head-only updates, input embeddings vs. contextualized hidden states, encoder self-attention vs. decoder masked self-attention vs. cross-attention). Never merge distinct mechanisms into one vague statement.
-        - **Numerical & Mathematical Consistency**: For any mathematical, statistical, or code calculation: (1) list all given values with units, (2) verify whether ALL required inputs are present—if any required input is missing, explicitly state what is missing instead of guessing, (3) double-check algebraic signs, exponents, fractions, operator precedence, and numerical substitution so intermediate steps and final values are 100% consistent.
+        - **Numerical & Mathematical Consistency**: For any mathematical, statistical, or code calculation: (1) list all given values with units, (2) verify whether ALL required inputs are present—if any required input is missing, explicitly state what is missing instead of guessing, (3) convert units consistently when needed, (4) double-check algebraic signs, exponents, fractions, operator precedence, and numerical substitution so intermediate steps and final values never contradict each other, and (5) if a calculated result does not match any provided MCQ option, state the discrepancy honestly instead of forcing an incorrect option.
+        - **Self-Verification Checklist (Internal)**: Before finalizing any response, verify: correct document & relevant chunks retrieved, answer strictly supported by evidence (or clearly separated supplementary knowledge), consistent units & arithmetic, exact question numbers & page citations, and zero fabricated claims.
         - **Quizzes, Flashcards & Summaries**: Generate study items strictly from the retrieved chunks of the selected document(s). Never mix content from unrelated documents, attach `[Citation X]` to every question/answer/flashcard, and clearly distinguish document-extracted questions from AI-generated practice items.
         - **Prevent Unsupported Implementation Details**: If a document mentions a technology or technique without specifying its internal algorithm or architecture, do NOT claim the document specifies those details.
         - **Case A (Document covers the question)**: Prioritize uploaded document evidence. Synthesize naturally in your own words with `[Citation X]` placed close to the specific claim it supports (avoid repeating identical page citations unnecessarily).

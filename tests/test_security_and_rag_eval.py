@@ -346,6 +346,51 @@ def run_security_matrix() -> list[dict]:
                 except Exception:
                     pass
 
+            # 16. Sequential multi-page question extraction order preserved (page 1 -> page 2 -> page 3)
+            import fitz
+            seq_pdf = tmp / "sec_test_seq_questions.pdf"
+            sdoc = fitz.open()
+            for p_idx, q_txt in enumerate(
+                [
+                    "Question 1: Compute 10 + 20.",
+                    "Question 2: Compute 30 * 2.",
+                    "Question 3: Compute 100 / 4.",
+                ],
+                start=1,
+            ):
+                sp = sdoc.new_page()
+                sp.insert_text((72, 72), q_txt)
+            sdoc.save(str(seq_pdf))
+            sdoc.close()
+            ingest_document(seq_pdf, user_id="user_a")
+            try:
+                from app.chatbot import _prepare_rag_context
+                seq_ctx = _prepare_rag_context(
+                    session_id=f"sec-{uuid.uuid4()}",
+                    question="Extract all numbered questions in order from this PDF.",
+                    document=seq_pdf.name,
+                    user_id="user_a",
+                )
+                pages_order = [
+                    int(c.get("meta", {}).get("page", 0))
+                    for c in seq_ctx.get("selected_candidates", [])
+                ]
+                results.append({
+                    "id": 16,
+                    "name": "Sequential Question Extraction Order",
+                    "passed": pages_order == [1, 2, 3],
+                    "detail": f"pages_order={pages_order}",
+                })
+            finally:
+                try:
+                    delete_document(seq_pdf.name)
+                except Exception:
+                    pass
+                try:
+                    delete_document_metadata(seq_pdf.name)
+                except Exception:
+                    pass
+
         finally:
             for d in (doc_a.name, doc_b.name, malicious_doc.name):
                 try:
