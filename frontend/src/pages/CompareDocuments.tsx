@@ -323,7 +323,7 @@ export default function CompareDocuments() {
           </Button>
           <Button
             onClick={handleNewComparison}
-            className="h-9 px-4 text-xs font-semibold bg-[#171717] text-white hover:bg-[#262626] dark:bg-white dark:text-[#171717] dark:hover:bg-[#E2E8F0] rounded-xl flex items-center gap-2 border-0"
+            className="h-9 px-4 text-xs font-semibold bg-[#171717] text-white hover:bg-[#262626] dark:bg-[#242424] dark:text-[#F5F5F5] dark:hover:bg-[#333333] border border-transparent dark:border-[#383838] rounded-xl flex items-center gap-2"
           >
             <Plus className="w-4 h-4 stroke-[2.5]" />
             <span>New Comparison</span>
@@ -352,7 +352,7 @@ export default function CompareDocuments() {
               <Button
                 onClick={handleRunComparison}
                 disabled={isComparing}
-                className="h-9 px-5 text-xs bg-[#171717] text-white hover:bg-[#262626] dark:bg-white dark:text-[#171717] dark:hover:bg-[#E2E8F0] rounded-xl flex items-center gap-2 font-semibold border-0"
+                className="h-9 px-5 text-xs bg-[#171717] text-white hover:bg-[#262626] dark:bg-[#3B82F6] dark:text-white dark:hover:bg-[#2563EB] rounded-xl flex items-center gap-2 font-semibold border-0"
               >
                 {isComparing ? (
                   <>
@@ -370,7 +370,7 @@ export default function CompareDocuments() {
 
             <div className="space-y-3">
               <div className="space-y-2">
-                <label className="text-xs font-semibold text-[#09090B] dark:text-[#171717] dark:text-white">
+                <label className="text-xs font-semibold text-[#171717] dark:text-[#F5F5F5]">
                   Analysis Mode
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
@@ -386,16 +386,18 @@ export default function CompareDocuments() {
                         }}
                         className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
                           isSelected
-                            ? 'bg-zinc-900 dark:bg-white text-[#171717] dark:text-white dark:text-black border-zinc-900 dark:border-white'
-                            : 'bg-white dark:bg-[#171717] text-[#09090B] dark:text-[#171717] dark:text-white border-[#E2E8F0] dark:border-[#383838] hover:border-[#71717A]'
+                            ? 'bg-[#EFF6FF] dark:bg-[#172B45] text-[#171717] dark:text-[#F5F5F5] border-[#3B82F6] dark:border-[#60A5FA]'
+                            : 'bg-white dark:bg-[#1E1E1E] text-[#171717] dark:text-[#F5F5F5] border-[#E5E7EB] dark:border-[#383838] hover:border-[#3B82F6]/60'
                         }`}
                       >
-                        <div className="text-xs font-semibold leading-snug">{m.label}</div>
+                        <div className={`text-xs font-semibold leading-snug ${isSelected ? 'text-[#1D4ED8] dark:text-[#93C5FD]' : 'text-[#171717] dark:text-[#F5F5F5]'}`}>
+                          {m.label}
+                        </div>
                         <p
                           className={`text-[11px] mt-1 leading-snug ${
                             isSelected
-                              ? 'text-zinc-300 dark:text-zinc-700'
-                              : 'text-[#52525B] dark:text-[#A1A1AA]'
+                              ? 'text-[#475569] dark:text-[#C0C0C0]'
+                              : 'text-[#64748B] dark:text-[#A1A1AA]'
                           }`}
                         >
                           {m.description}
@@ -407,14 +409,14 @@ export default function CompareDocuments() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-[#52525B] dark:text-[#A1A1AA]">
+                <label className="text-xs font-medium text-[#64748B] dark:text-[#C0C0C0]">
                   Optional Custom Analysis Instructions
                 </label>
                 <Input
                   value={customPrompt}
                   onChange={(e) => setCustomPrompt(e.target.value)}
                   placeholder="Optional focus (e.g., Compare only the methodologies, or find inconsistencies in figures)..."
-                  className="bg-[#F8FAFC] dark:bg-[#171717] border-[#E2E8F0] dark:border-[#383838] text-xs text-[#09090B] dark:text-[#171717] dark:text-white placeholder:text-[#64748B]"
+                  className="bg-[#F8FAFC] dark:bg-[#191919] border-[#E5E7EB] dark:border-[#383838] text-xs text-[#171717] dark:text-[#F5F5F5] placeholder:text-[#64748B] dark:placeholder:text-[#A1A1AA]"
                 />
               </div>
             </div>
@@ -435,8 +437,8 @@ export default function CompareDocuments() {
                 {mappedSources.length > 0 && (
                   <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#383838] space-y-2">
                     <div className="flex items-center gap-1.5">
-                      <FileText className="w-3.5 h-3.5 text-[#09090B] dark:text-[#171717] dark:text-white" />
-                      <span className="text-[11px] font-bold text-[#09090B] dark:text-[#171717] dark:text-white uppercase tracking-wider">
+                      <FileText className="w-3.5 h-3.5 text-[#3B82F6] dark:text-[#60A5FA]" />
+                      <span className="text-[11px] font-bold text-[#171717] dark:text-[#F5F5F5] uppercase tracking-wider">
                         Sources & Citations
                       </span>
                     </div>
