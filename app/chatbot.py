@@ -17,6 +17,7 @@ from app.memory import (
     save_retrieval_memory,
 )
 from app.database import (
+    check_document_access,
     collection_exists,
     get_allowed_documents_for_user,
     get_collection_documents,
@@ -1135,35 +1136,55 @@ def _prepare_rag_context(session_id, question, document=None, documents=None, an
             }
         }
 
-    # Enforce user-level document isolation when user_id is specified
+    # Enforce user-level document isolation when user_id is specified, separating
+    # genuine authorization failures from missing/unindexed documents.
     allowed_user_docs = get_allowed_documents_for_user(user_id) if user_id is not None else None
     if allowed_user_docs is not None:
-        if document and document not in allowed_user_docs:
-            log_security_event(
-                "cross_user_doc_blocked",
-                severity="high",
-                user_id=user_id,
-                session_id=session_id,
-                details={"document": document},
-            )
-            return {
-                "early_response": {
-                    "success": True,
-                    "answer": "Access denied: the requested document is not available in your workspace.",
-                    "sources": [],
-                    "confidence": 0,
-                    "debug": {"security_flags": ["cross_user_access_blocked"]},
+        if document:
+            access_status = check_document_access(document, user_id)
+            if access_status == "denied":
+                log_security_event(
+                    "cross_user_doc_blocked",
+                    severity="high",
+                    user_id=user_id,
+                    session_id=session_id,
+                    details={"document": document},
+                )
+                return {
+                    "early_response": {
+                        "success": True,
+                        "answer": "Access denied: the requested document is not available in your workspace.",
+                        "sources": [],
+                        "confidence": 0,
+                        "debug": {"security_flags": ["cross_user_access_blocked"]},
+                    }
                 }
-            }
+            if access_status == "not_found":
+                return {
+                    "early_response": {
+                        "success": True,
+                        "answer": f"The requested document '{document}' could not be found in your workspace. Please re-upload or select an available document.",
+                        "sources": [],
+                        "confidence": 0,
+                        "debug": {"reason": "document_not_found"},
+                    }
+                }
         if documents and isinstance(documents, list):
-            filtered_user_docs = [d for d in documents if d in allowed_user_docs]
-            if not filtered_user_docs:
+            allowed_list = []
+            denied_list = []
+            for d in documents:
+                status = check_document_access(d, user_id)
+                if status == "allowed":
+                    allowed_list.append(d)
+                elif status == "denied":
+                    denied_list.append(d)
+            if denied_list and not allowed_list:
                 log_security_event(
                     "cross_user_docs_blocked",
                     severity="high",
                     user_id=user_id,
                     session_id=session_id,
-                    details={"count": len(documents)},
+                    details={"count": len(denied_list)},
                 )
                 return {
                     "early_response": {
@@ -1174,7 +1195,19 @@ def _prepare_rag_context(session_id, question, document=None, documents=None, an
                         "debug": {"security_flags": ["cross_user_access_blocked"]},
                     }
                 }
-            documents = filtered_user_docs
+            if not allowed_list:
+                return {
+                    "early_response": {
+                        "success": True,
+                        "answer": "The requested document(s) could not be found in your workspace. Please upload or select available documents.",
+                        "sources": [],
+                        "confidence": 0,
+                        "debug": {"reason": "documents_not_found"},
+                    }
+                }
+            documents = allowed_list
+            if len(documents) == 1 and not document:
+                document = documents[0]
         elif not document and not documents:
             if not allowed_user_docs:
                 return {

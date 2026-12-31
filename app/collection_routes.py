@@ -9,11 +9,12 @@ import uuid
 from pathlib import Path
 from typing import List
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, Header, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from app.database import get_connection
 from app.ingest import ingest_document
+from app.security_guard import resolve_request_user_id
 from app.storage import UPLOADS_DIR, save_uploaded_file
 from services.document_parser import SUPPORTED_EXTENSIONS
 
@@ -451,7 +452,13 @@ def remove_document_from_collection(collection_id: str, filename: str):
 
 
 @router.post("/{collection_id}/upload")
-def upload_to_collection(collection_id: str, files: List[UploadFile] = File(...)):
+def upload_to_collection(
+    collection_id: str,
+    files: List[UploadFile] = File(...),
+    authorization: str | None = Header(default=None),
+    x_user_id: str | None = Header(default=None),
+):
+    user_id = resolve_request_user_id(authorization=authorization, x_user_id=x_user_id)
     conn = get_connection()
     cursor = conn.cursor()
     if not cursor.execute("SELECT 1 FROM collections WHERE id = ?", (collection_id,)).fetchone():
@@ -471,7 +478,7 @@ def upload_to_collection(collection_id: str, files: List[UploadFile] = File(...)
             )
 
         file_path, storage_key = save_uploaded_file(file.filename, file.file)
-        stats = ingest_document(file_path, storage_key=storage_key)
+        stats = ingest_document(file_path, storage_key=storage_key, user_id=user_id)
 
         conn = get_connection()
         cursor = conn.cursor()

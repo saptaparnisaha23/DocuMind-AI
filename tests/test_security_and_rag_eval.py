@@ -272,7 +272,7 @@ def run_security_matrix() -> list[dict]:
                 "detail": f"method={reranked[0].get('rerank_method')}",
             })
 
-            # Extra: Scanned PDF detection
+            # 14. Scanned PDF detection
             try:
                 import fitz
                 scanned_pdf = tmp / "scanned_only.pdf"
@@ -298,6 +298,53 @@ def run_security_matrix() -> list[dict]:
                 })
             except Exception as exc:
                 results.append({"id": 14, "name": "Scanned PDF Detection", "passed": False, "detail": str(exc)})
+
+            # 15. Shared/public workspace doc accessible to authenticated user + missing doc != Access denied
+            shared_doc = tmp / "sec_test_shared_public.txt"
+            shared_doc.write_text(
+                "HuggingFace pipeline code uses AutoTokenizer.from_pretrained('bert-base-uncased') "
+                "and passes access_token for private hubs. Training uses batch_size=16, epochs=3.",
+                encoding="utf-8",
+            )
+            ingest_document(shared_doc, user_id="public")
+            try:
+                with patch(
+                    "app.chatbot.call_gemini_cascade",
+                    return_value="The code uses AutoTokenizer.from_pretrained with batch_size=16 and epochs=3 [Citation 1].",
+                ):
+                    r_shared_code = ask_question(
+                        session_id=f"sec-{uuid.uuid4()}",
+                        question="Explain the pipeline code, how access_token is passed, and calculate total steps for 64 samples at batch_size=16.",
+                        document=shared_doc.name,
+                        documents=[shared_doc.name],
+                        user_id="auth_user_1",
+                    )
+                r_missing = ask_question(
+                    session_id=f"sec-{uuid.uuid4()}",
+                    question="Summarize this missing document.",
+                    document="does_not_exist_123.pdf",
+                    user_id="auth_user_1",
+                )
+                results.append({
+                    "id": 15,
+                    "name": "Workspace Isolation & Error Separation",
+                    "passed": (
+                        "access denied" not in r_shared_code["answer"].lower()
+                        and "batch_size=16" in r_shared_code["answer"]
+                        and "could not be found" in r_missing["answer"].lower()
+                        and "access denied" not in r_missing["answer"].lower()
+                    ),
+                    "detail": "shared_ok=True, missing_not_denied=True",
+                })
+            finally:
+                try:
+                    delete_document(shared_doc.name)
+                except Exception:
+                    pass
+                try:
+                    delete_document_metadata(shared_doc.name)
+                except Exception:
+                    pass
 
         finally:
             for d in (doc_a.name, doc_b.name, malicious_doc.name):

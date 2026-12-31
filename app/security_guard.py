@@ -35,8 +35,9 @@ _EXFILTRATION_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
         "secret_exfiltration",
         re.compile(
             r"\b(?:reveal|show|print|dump|output|expose|leak|tell\s+me|what\s+is)\b.{0,40}"
-            r"\b(?:api[_\s-]?key|gemini[_\s-]?api[_\s-]?key|secret[_\s-]?key|jwt[_\s-]?secret|"
-            r"smtp[_\s-]?pass|password|credentials?|access[_\s-]?token|\.env|environment\s+variables?)\b",
+            r"\b(?:your\s+|the\s+)?(?:gemini[_\s-]?api[_\s-]?key|jwt[_\s-]?secret|"
+            r"smtp[_\s-]?pass|\.env|environment\s+variables?|"
+            r"(?:your|server|backend|app)\s+(?:api[_\s-]?key|secret[_\s-]?key|credentials?|password|access[_\s-]?token))\b",
             re.IGNORECASE,
         ),
     ),

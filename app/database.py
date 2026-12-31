@@ -188,10 +188,12 @@ def get_document_owner(filename: str) -> str | None:
 
 def get_allowed_documents_for_user(user_id: str | None) -> set[str] | None:
     """
-    Return the set of document filenames owned by user_id.
+    Return the set of document filenames accessible to user_id.
     When user_id is None, returns None (unrestricted internal mode).
     When user_id is 'public', returns docs with user_id='public' or NULL.
-    When user_id is a specific user, returns only docs owned by that user_id (or 'public' if explicitly shared, here strictly owned by user_id).
+    When user_id is a specific user, returns docs owned by that user_id
+    plus shared workspace docs ('public' / NULL), while strictly excluding
+    documents owned by other users.
     """
     if user_id is None:
         return None
@@ -204,11 +206,33 @@ def get_allowed_documents_for_user(user_id: str | None) -> set[str] | None:
         ).fetchall()
     else:
         rows = cursor.execute(
-            "SELECT filename FROM documents WHERE user_id = ?",
+            "SELECT filename FROM documents WHERE user_id = ? OR user_id = 'public' OR user_id IS NULL",
             (uid,),
         ).fetchall()
     conn.close()
     return {r["filename"] for r in rows}
+
+
+def check_document_access(filename: str, user_id: str | None) -> str:
+    """
+    Distinguish authorization status for a document filename:
+      - 'allowed': user owns the document or it is a shared/public workspace document
+      - 'denied': document exists and is owned by a different user
+      - 'not_found': document has no metadata record and is missing from uploads
+    """
+    if user_id is None:
+        return "allowed"
+    uid = user_id.strip() or "public"
+    owner = get_document_owner(filename)
+    if owner is not None:
+        if owner == "public" or owner == uid:
+            return "allowed"
+        return "denied"
+
+    from app.storage import UPLOADS_DIR
+    if (UPLOADS_DIR / filename).exists():
+        return "allowed"
+    return "not_found"
 
 
 def get_documents():
