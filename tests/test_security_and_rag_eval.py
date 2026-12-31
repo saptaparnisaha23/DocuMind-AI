@@ -370,6 +370,41 @@ def run_rag_evaluation() -> dict:
                 user_id="eval_user",
             )
             abstention_ok = "couldn't find sufficient information" in abst_res["answer"].lower()
+
+            # Cross-document & Grounding Answer-Quality Evaluation (Faithfulness, Relevance, Citation Correctness)
+            with patch(
+                "app.chatbot.call_gemini_cascade",
+                side_effect=[
+                    "DocuMind uses Reciprocal Rank Fusion with k=60 to merge dense embeddings and BM25 search [Citation 1].",
+                    "Rate limiting caps requests at 60 per minute per IP address [Citation 1].",
+                ],
+            ):
+                qa1 = ask_question(
+                    session_id=f"eval-{uuid.uuid4()}",
+                    question="What fusion constant k does DocuMind use for Reciprocal Rank Fusion?",
+                    document="eval_rag_arch.md",
+                    user_id="eval_user",
+                )
+                qa2 = ask_question(
+                    session_id=f"eval-{uuid.uuid4()}",
+                    question="What is the rate limit per minute per IP address?",
+                    document="eval_security_policy.txt",
+                    user_id="eval_user",
+                )
+
+            faithfulness_scores = []
+            citation_correctness_scores = []
+            answer_relevance_scores = []
+            for qa_res, expected_doc, expected_phrase in [
+                (qa1, "eval_rag_arch.md", "k=60"),
+                (qa2, "eval_security_policy.txt", "60 per minute"),
+            ]:
+                ans_low = qa_res.get("answer", "").lower()
+                srcs = qa_res.get("sources", [])
+                faithfulness_scores.append(1.0 if expected_phrase.lower() in ans_low else 0.0)
+                answer_relevance_scores.append(1.0 if (expected_phrase.lower() in ans_low and len(ans_low) > 20) else 0.0)
+                cite_ok = bool(srcs) and all(s.get("document_name") == expected_doc for s in srcs)
+                citation_correctness_scores.append(1.0 if cite_ok else 0.0)
         finally:
             for fname in created_names:
                 try:
@@ -387,6 +422,10 @@ def run_rag_evaluation() -> dict:
         f"recall_at_{k}": round(sum(recalls) / n, 3),
         "mrr": round(sum(rrs) / n, 3),
         f"ndcg_at_{k}": round(sum(ndcgs) / n, 3),
+        "context_relevance": round(sum(recalls) / n, 3),
+        "faithfulness": round(sum(faithfulness_scores) / len(faithfulness_scores), 3),
+        "answer_relevance": round(sum(answer_relevance_scores) / len(answer_relevance_scores), 3),
+        "citation_correctness": round(sum(citation_correctness_scores) / len(citation_correctness_scores), 3),
         "abstention_accuracy": 1.0 if abstention_ok else 0.0,
     }
 

@@ -1949,12 +1949,12 @@ def _prepare_rag_context(session_id, question, document=None, documents=None, an
                 "debug": debug_payload
             }
 
-        # Strict scope & relevance guard: keep only chunks belonging to selected document(s) and drop weak off-topic tail
+        # Strict scope & relevance guard: never fall back to unrelated documents when a scope is selected
         if document and len(comparison_docs) < 2:
-            selected_candidates = [c for c in selected_candidates if c.get("meta", {}).get("document") == document] or selected_candidates
+            selected_candidates = [c for c in selected_candidates if c.get("meta", {}).get("document") == document]
         elif documents and len(comparison_docs) < 2:
             allowed_docs = set(documents)
-            selected_candidates = [c for c in selected_candidates if c.get("meta", {}).get("document") in allowed_docs] or selected_candidates
+            selected_candidates = [c for c in selected_candidates if c.get("meta", {}).get("document") in allowed_docs]
         if selected_candidates and len(comparison_docs) < 2 and not is_exhaustive_request:
             top_s = max(float(c.get("score", 0.0)) for c in selected_candidates)
             if top_s >= 0.55:
@@ -2219,7 +2219,8 @@ def _prepare_rag_context(session_id, question, document=None, documents=None, an
         3. **Supplementary general knowledge**: Helpful conceptual or implementation details NOT present in the uploaded document → introduce naturally with wording such as `**Additional explanation:**` or `For further understanding:`, and **NEVER** attach `[Citation X]` to supplementary general-knowledge statements.
 
         - **Technical Precision (No Misleading Simplification)**: Preserve exact technical distinctions between related concepts (e.g., training vs. inference, parallel masked execution vs. sequential autoregressive generation, raw vs. scaled vs. normalized/softmax values, full vs. partial/head-only updates, input embeddings vs. contextualized hidden states, encoder self-attention vs. decoder masked self-attention vs. cross-attention). Never merge distinct mechanisms into one vague statement.
-        - **Numerical & Mathematical Sufficiency**: For calculations, (1) list all given values with units, (2) check whether ALL required inputs are present—if any required input is missing (e.g., computing a full distribution from a single score), explicitly state what is missing and why the full calculation cannot be completed instead of guessing, (3) state the formula and why it applies, show step-by-step math, and verify the result.
+        - **Numerical & Mathematical Consistency**: For any mathematical, statistical, or code calculation: (1) list all given values with units, (2) verify whether ALL required inputs are present—if any required input is missing, explicitly state what is missing instead of guessing, (3) double-check algebraic signs, exponents, fractions, operator precedence, and numerical substitution so intermediate steps and final values are 100% consistent.
+        - **Quizzes, Flashcards & Summaries**: Generate study items strictly from the retrieved chunks of the selected document(s). Never mix content from unrelated documents, attach `[Citation X]` to every question/answer/flashcard, and clearly distinguish document-extracted questions from AI-generated practice items.
         - **Prevent Unsupported Implementation Details**: If a document mentions a technology or technique without specifying its internal algorithm or architecture, do NOT claim the document specifies those details.
         - **Case A (Document covers the question)**: Prioritize uploaded document evidence. Synthesize naturally in your own words with `[Citation X]` placed close to the specific claim it supports (avoid repeating identical page citations unnecessarily).
         - **Case B (Document has partial or outline-only information)**: Present what the document explicitly states first with `[Citation X]`, note briefly if the document does not elaborate further, and then provide any helpful supplementary explanation clearly separated without `[Citation X]`.
