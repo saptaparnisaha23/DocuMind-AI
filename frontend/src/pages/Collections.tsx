@@ -178,10 +178,10 @@ function CollectionsOverview() {
       className="space-y-6 max-w-6xl mx-auto pb-12 text-[#09090B] dark:text-[#171717] dark:text-white"
     >
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-[#E2E8F0] dark:border-[#333333] pb-4">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-[#E2E8F0] dark:border-[#383838] pb-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#F4F4F5] dark:bg-[#1D1D1D] text-[#09090B] dark:text-[#171717] dark:text-white flex items-center justify-center border border-[#E2E8F0] dark:border-[#333333]">
+            <div className="w-9 h-9 rounded-xl bg-[#F4F4F5] dark:bg-[#1D1D1D] text-[#09090B] dark:text-[#171717] dark:text-white flex items-center justify-center border border-[#E2E8F0] dark:border-[#383838]">
               <Boxes className="w-5 h-5" />
             </div>
             <h1 className="text-xl font-bold tracking-tight">Workspaces</h1>
@@ -201,19 +201,19 @@ function CollectionsOverview() {
 
       {/* Overview Stats Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <Card className="border-[#E2E8F0] dark:border-[#333333] bg-white dark:bg-[#242424] p-3.5 rounded-2xl">
+        <Card className="border-[#E2E8F0] dark:border-[#383838] bg-white dark:bg-[#242424] p-3.5 rounded-2xl">
           <div className="text-[11px] text-[#52525B] dark:text-[#A1A1AA]">Total Collections</div>
           <div className="text-lg font-bold mt-0.5">{summary.total_collections}</div>
         </Card>
-        <Card className="border-[#E2E8F0] dark:border-[#333333] bg-white dark:bg-[#242424] p-3.5 rounded-2xl">
+        <Card className="border-[#E2E8F0] dark:border-[#383838] bg-white dark:bg-[#242424] p-3.5 rounded-2xl">
           <div className="text-[11px] text-[#52525B] dark:text-[#A1A1AA]">Documents Across Collections</div>
           <div className="text-lg font-bold mt-0.5">{summary.total_documents}</div>
         </Card>
-        <Card className="border-[#E2E8F0] dark:border-[#333333] bg-white dark:bg-[#242424] p-3.5 rounded-2xl">
+        <Card className="border-[#E2E8F0] dark:border-[#383838] bg-white dark:bg-[#242424] p-3.5 rounded-2xl">
           <div className="text-[11px] text-[#52525B] dark:text-[#A1A1AA]">Total Indexed Pages</div>
           <div className="text-lg font-bold mt-0.5">{summary.total_pages}</div>
         </Card>
-        <Card className="border-[#E2E8F0] dark:border-[#333333] bg-white dark:bg-[#242424] p-3.5 rounded-2xl">
+        <Card className="border-[#E2E8F0] dark:border-[#383838] bg-white dark:bg-[#242424] p-3.5 rounded-2xl">
           <div className="text-[11px] text-[#52525B] dark:text-[#A1A1AA]">Recently Updated</div>
           <div className="text-xs font-mono font-medium mt-1.5 truncate">
             {summary.latest_updated_at || 'No activity yet'}
@@ -222,14 +222,14 @@ function CollectionsOverview() {
       </div>
 
       {/* Search & Sort Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[#F8FAFC] dark:bg-[#171717] p-3 rounded-2xl border border-[#E2E8F0] dark:border-[#333333]">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[#F8FAFC] dark:bg-[#171717] p-3 rounded-2xl border border-[#E2E8F0] dark:border-[#383838]">
         <div className="relative flex-1 max-w-md">
-          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#B3B3B3] pointer-events-none" />
+          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#C0C0C0] pointer-events-none" />
           <Input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search collections by name, description, or tag..."
-            className="pl-9 bg-white dark:bg-[#242424] border-[#E2E8F0] dark:border-[#333333] text-xs h-8 rounded-xl"
+            className="pl-9 bg-white dark:bg-[#242424] border-[#E2E8F0] dark:border-[#383838] text-xs h-8 rounded-xl"
           />
         </div>
         <div className="flex items-center gap-2">
@@ -237,7 +237,7 @@ function CollectionsOverview() {
           <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as CollectionSort)}
-            className="h-8 px-2.5 rounded-xl border border-[#E2E8F0] dark:border-[#333333] bg-white dark:bg-[#242424] text-xs"
+            className="h-8 px-2.5 rounded-xl border border-[#E2E8F0] dark:border-[#383838] bg-white dark:bg-[#242424] text-xs"
           >
             <option value="updated">Recently Updated</option>
             <option value="created">Recently Created</option>
@@ -249,16 +249,16 @@ function CollectionsOverview() {
 
       {/* Collection Cards or Empty States */}
       {isLoading ? (
-        <Card className="border-[#E2E8F0] dark:border-[#333333] bg-white dark:bg-[#151515] p-10 text-center rounded-2xl">
+        <Card className="border-[#E2E8F0] dark:border-[#383838] bg-white dark:bg-[#151515] p-10 text-center rounded-2xl">
           <div className="py-10 flex flex-col items-center space-y-3">
             <Loader2 className="w-6 h-6 animate-spin" />
             <p className="text-xs text-[#52525B] dark:text-[#A1A1AA]">Loading collections...</p>
           </div>
         </Card>
       ) : collections.length === 0 ? (
-        <Card className="border-[#E2E8F0] dark:border-[#333333] bg-white dark:bg-[#151515] p-10 text-center rounded-2xl">
+        <Card className="border-[#E2E8F0] dark:border-[#383838] bg-white dark:bg-[#151515] p-10 text-center rounded-2xl">
           <div className="py-12 flex flex-col items-center justify-center space-y-4 max-w-md mx-auto">
-            <div className="w-14 h-14 rounded-2xl bg-[#F4F4F5] dark:bg-[#242424] border border-[#E2E8F0] dark:border-[#333333] flex items-center justify-center">
+            <div className="w-14 h-14 rounded-2xl bg-[#F4F4F5] dark:bg-[#242424] border border-[#E2E8F0] dark:border-[#383838] flex items-center justify-center">
               <Boxes className="w-6 h-6" />
             </div>
             <div className="space-y-1.5">
@@ -278,7 +278,7 @@ function CollectionsOverview() {
           </div>
         </Card>
       ) : filteredCollections.length === 0 ? (
-        <Card className="border-[#E2E8F0] dark:border-[#333333] bg-white dark:bg-[#151515] p-10 text-center rounded-2xl">
+        <Card className="border-[#E2E8F0] dark:border-[#383838] bg-white dark:bg-[#151515] p-10 text-center rounded-2xl">
           <div className="py-8 space-y-2">
             <h2 className="text-sm font-semibold">No Matching Collections</h2>
             <p className="text-xs text-[#52525B] dark:text-[#A1A1AA]">
@@ -292,7 +292,7 @@ function CollectionsOverview() {
             <Card
               key={col.id}
               onClick={() => navigate(`/collections/${encodeURIComponent(col.id)}`)}
-              className="border-[#E2E8F0] dark:border-[#333333] bg-white dark:bg-[#151515] hover:border-[#09090B] dark:hover:border-white/60 transition-all rounded-2xl p-5 cursor-pointer relative flex flex-col justify-between space-y-4"
+              className="border-[#E2E8F0] dark:border-[#383838] bg-white dark:bg-[#151515] hover:border-[#09090B] dark:hover:border-white/60 transition-all rounded-2xl p-5 cursor-pointer relative flex flex-col justify-between space-y-4"
             >
               <div className="space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
@@ -312,7 +312,7 @@ function CollectionsOverview() {
                       <MoreVertical className="w-4 h-4" />
                     </button>
                     {openMenuId === col.id && (
-                      <div className="absolute right-0 mt-1 w-44 rounded-xl border border-[#E2E8F0] dark:border-[#333333] bg-white dark:bg-[#242424] shadow-xl py-1 z-30 text-xs">
+                      <div className="absolute right-0 mt-1 w-44 rounded-xl border border-[#E2E8F0] dark:border-[#383838] bg-white dark:bg-[#242424] shadow-xl py-1 z-30 text-xs">
                         <button
                           type="button"
                           onClick={() => {
@@ -380,7 +380,7 @@ function CollectionsOverview() {
                     {col.tags.slice(0, 4).map((tag) => (
                       <span
                         key={tag}
-                        className="text-[10px] px-2 py-0.5 rounded-md bg-[#F4F4F5] dark:bg-[#242424] border border-[#E2E8F0] dark:border-[#333333] text-[#52525B] dark:text-[#D4D4D8]"
+                        className="text-[10px] px-2 py-0.5 rounded-md bg-[#F4F4F5] dark:bg-[#242424] border border-[#E2E8F0] dark:border-[#383838] text-[#52525B] dark:text-[#D4D4D8]"
                       >
                         {tag}
                       </span>
@@ -389,7 +389,7 @@ function CollectionsOverview() {
                 )}
               </div>
 
-              <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#333333] space-y-1.5 text-[11px] text-[#52525B] dark:text-[#A1A1AA]">
+              <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#383838] space-y-1.5 text-[11px] text-[#52525B] dark:text-[#A1A1AA]">
                 <div className="flex items-center justify-between">
                   <span>{col.doc_count} docs · {col.total_pages} pages</span>
                   <span className="font-mono">
@@ -413,10 +413,10 @@ function CollectionsOverview() {
       {/* Create / Edit Collection Dialog */}
       {isFormOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <Card className="w-full max-w-lg border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] text-[#09090B] dark:text-[#171717] dark:text-white p-6 rounded-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+          <Card className="w-full max-w-lg border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#242424] text-[#09090B] dark:text-[#171717] dark:text-white p-6 rounded-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold">{editingCol ? 'Edit Collection' : 'Create New Collection'}</h3>
-              <button type="button" onClick={() => setIsFormOpen(false)} className="p-1 text-[#64748B] dark:text-[#B3B3B3] hover:text-[#171717] dark:text-white">
+              <button type="button" onClick={() => setIsFormOpen(false)} className="p-1 text-[#64748B] dark:text-[#C0C0C0] hover:text-[#171717] dark:text-white">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -428,7 +428,7 @@ function CollectionsOverview() {
                   value={formName}
                   onChange={(e) => setFormName(e.target.value)}
                   placeholder="e.g., Quantitative Aptitude Prep"
-                  className="bg-[#F8FAFC] dark:bg-[#171717] border-[#E2E8F0] dark:border-[#333333] text-xs"
+                  className="bg-[#F8FAFC] dark:bg-[#171717] border-[#E2E8F0] dark:border-[#383838] text-xs"
                 />
               </div>
 
@@ -438,7 +438,7 @@ function CollectionsOverview() {
                   value={formDesc}
                   onChange={(e) => setFormDesc(e.target.value)}
                   placeholder="Short description of this workspace..."
-                  className="bg-[#F8FAFC] dark:bg-[#171717] border-[#E2E8F0] dark:border-[#333333] text-xs"
+                  className="bg-[#F8FAFC] dark:bg-[#171717] border-[#E2E8F0] dark:border-[#383838] text-xs"
                 />
               </div>
 
@@ -448,14 +448,14 @@ function CollectionsOverview() {
                   value={formTags}
                   onChange={(e) => setFormTags(e.target.value)}
                   placeholder="e.g., finance, exam, unit-4"
-                  className="bg-[#F8FAFC] dark:bg-[#171717] border-[#E2E8F0] dark:border-[#333333] text-xs"
+                  className="bg-[#F8FAFC] dark:bg-[#171717] border-[#E2E8F0] dark:border-[#383838] text-xs"
                 />
               </div>
 
               {!editingCol && availableDocs.length > 0 && (
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold">Add Existing Documents (optional)</label>
-                  <div className="max-h-36 overflow-y-auto rounded-xl border border-[#E2E8F0] dark:border-[#333333] p-2 space-y-1 bg-[#F8FAFC] dark:bg-[#171717]">
+                  <div className="max-h-36 overflow-y-auto rounded-xl border border-[#E2E8F0] dark:border-[#383838] p-2 space-y-1 bg-[#F8FAFC] dark:bg-[#171717]">
                     {availableDocs.map((docName) => {
                       const checked = selectedExistingDocs.includes(docName)
                       return (
@@ -499,7 +499,7 @@ function CollectionsOverview() {
                     type="button"
                     variant="outline"
                     onClick={() => fileInputRef.current?.click()}
-                    className="w-full h-9 text-xs border-dashed border-[#E2E8F0] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#171717]"
+                    className="w-full h-9 text-xs border-dashed border-[#E2E8F0] dark:border-[#383838] bg-[#F8FAFC] dark:bg-[#171717]"
                   >
                     <UploadCloud className="w-3.5 h-3.5 mr-2" />
                     <span>
@@ -516,7 +516,7 @@ function CollectionsOverview() {
               <Button
                 variant="outline"
                 onClick={() => setIsFormOpen(false)}
-                className="h-9 px-4 text-xs border-[#E2E8F0] dark:border-[#333333]"
+                className="h-9 px-4 text-xs border-[#E2E8F0] dark:border-[#383838]"
               >
                 Cancel
               </Button>
@@ -535,7 +535,7 @@ function CollectionsOverview() {
       {/* Delete Confirmation Modal */}
       {deletingCol && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <Card className="w-full max-w-md border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] text-[#09090B] dark:text-[#171717] dark:text-white p-6 rounded-2xl space-y-4">
+          <Card className="w-full max-w-md border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#242424] text-[#09090B] dark:text-[#171717] dark:text-white p-6 rounded-2xl space-y-4">
             <div className="space-y-1.5">
               <h3 className="text-base font-bold">Delete Collection "{deletingCol.name}"?</h3>
               <p className="text-xs text-[#52525B] dark:text-[#A1A1AA] leading-relaxed">
@@ -617,7 +617,7 @@ function CollectionDetailView({ collectionId }: { collectionId: string }) {
     return (
       <div className="py-20 flex flex-col items-center justify-center space-y-3">
         <Loader2 className="w-6 h-6 animate-spin" />
-        <p className="text-xs text-[#64748B] dark:text-[#B3B3B3]">Loading collection...</p>
+        <p className="text-xs text-[#64748B] dark:text-[#C0C0C0]">Loading collection...</p>
       </div>
     )
   }
@@ -640,7 +640,7 @@ function CollectionDetailView({ collectionId }: { collectionId: string }) {
       className="space-y-6 max-w-6xl mx-auto pb-12 text-[#09090B] dark:text-[#171717] dark:text-white"
     >
       {/* Back + Header */}
-      <div className="space-y-3 border-b border-[#E2E8F0] dark:border-[#333333] pb-4">
+      <div className="space-y-3 border-b border-[#E2E8F0] dark:border-[#383838] pb-4">
         <button
           type="button"
           onClick={() => navigate('/collections')}
@@ -661,7 +661,7 @@ function CollectionDetailView({ collectionId }: { collectionId: string }) {
                 {col.tags.map((t) => (
                   <span
                     key={t}
-                    className="text-[10px] px-2 py-0.5 rounded-md bg-[#F4F4F5] dark:bg-[#242424] border border-[#E2E8F0] dark:border-[#333333]"
+                    className="text-[10px] px-2 py-0.5 rounded-md bg-[#F4F4F5] dark:bg-[#242424] border border-[#E2E8F0] dark:border-[#383838]"
                   >
                     {t}
                   </span>
@@ -680,7 +680,7 @@ function CollectionDetailView({ collectionId }: { collectionId: string }) {
                 setEditTags(col.tags.join(', '))
                 setIsEditOpen(true)
               }}
-              className="h-9 px-3.5 text-xs border-[#E2E8F0] dark:border-[#333333] rounded-xl"
+              className="h-9 px-3.5 text-xs border-[#E2E8F0] dark:border-[#383838] rounded-xl"
             >
               <Edit3 className="w-3.5 h-3.5 mr-1.5" />
               <span>Edit Collection</span>
@@ -703,23 +703,23 @@ function CollectionDetailView({ collectionId }: { collectionId: string }) {
 
       {/* Collection Insights */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        <Card className="border-[#E2E8F0] dark:border-[#333333] bg-white dark:bg-[#242424] p-3.5 rounded-2xl">
+        <Card className="border-[#E2E8F0] dark:border-[#383838] bg-white dark:bg-[#242424] p-3.5 rounded-2xl">
           <div className="text-[11px] text-[#52525B] dark:text-[#A1A1AA]">Documents</div>
           <div className="text-lg font-bold mt-0.5">{col.doc_count}</div>
         </Card>
-        <Card className="border-[#E2E8F0] dark:border-[#333333] bg-white dark:bg-[#242424] p-3.5 rounded-2xl">
+        <Card className="border-[#E2E8F0] dark:border-[#383838] bg-white dark:bg-[#242424] p-3.5 rounded-2xl">
           <div className="text-[11px] text-[#52525B] dark:text-[#A1A1AA]">Total Pages</div>
           <div className="text-lg font-bold mt-0.5">{col.total_pages}</div>
         </Card>
-        <Card className="border-[#E2E8F0] dark:border-[#333333] bg-white dark:bg-[#242424] p-3.5 rounded-2xl">
+        <Card className="border-[#E2E8F0] dark:border-[#383838] bg-white dark:bg-[#242424] p-3.5 rounded-2xl">
           <div className="text-[11px] text-[#52525B] dark:text-[#A1A1AA]">Indexed Chunks</div>
           <div className="text-lg font-bold mt-0.5">{col.total_chunks}</div>
         </Card>
-        <Card className="border-[#E2E8F0] dark:border-[#333333] bg-white dark:bg-[#242424] p-3.5 rounded-2xl">
+        <Card className="border-[#E2E8F0] dark:border-[#383838] bg-white dark:bg-[#242424] p-3.5 rounded-2xl">
           <div className="text-[11px] text-[#52525B] dark:text-[#A1A1AA]">Storage Used</div>
           <div className="text-lg font-bold mt-0.5">{formatBytes(col.total_size_bytes)}</div>
         </Card>
-        <Card className="border-[#E2E8F0] dark:border-[#333333] bg-white dark:bg-[#242424] p-3.5 rounded-2xl">
+        <Card className="border-[#E2E8F0] dark:border-[#383838] bg-white dark:bg-[#242424] p-3.5 rounded-2xl">
           <div className="text-[11px] text-[#52525B] dark:text-[#A1A1AA]">Status Breakdown</div>
           <div className="text-xs font-mono mt-1.5">
             {col.indexed_count} Indexed · {col.processing_count} Proc · {col.failed_count} Failed
@@ -728,7 +728,7 @@ function CollectionDetailView({ collectionId }: { collectionId: string }) {
       </div>
 
       {/* Document Management */}
-      <Card className="border-[#E2E8F0] dark:border-[#333333] bg-white dark:bg-[#242424] rounded-2xl">
+      <Card className="border-[#E2E8F0] dark:border-[#383838] bg-white dark:bg-[#242424] rounded-2xl">
         <CardContent className="p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <h2 className="text-sm font-bold">Collection Documents ({docs.length})</h2>
@@ -759,7 +759,7 @@ function CollectionDetailView({ collectionId }: { collectionId: string }) {
                   setDocsToAdd([])
                   setIsAddDocsOpen(true)
                 }}
-                className="h-8 px-3 text-xs rounded-xl border-[#E2E8F0] dark:border-[#333333]"
+                className="h-8 px-3 text-xs rounded-xl border-[#E2E8F0] dark:border-[#383838]"
               >
                 <Plus className="w-3.5 h-3.5 mr-1.5" />
                 <span>Add Existing</span>
@@ -783,13 +783,13 @@ function CollectionDetailView({ collectionId }: { collectionId: string }) {
                 value={docSearch}
                 onChange={(e) => setDocSearch(e.target.value)}
                 placeholder="Search collection documents..."
-                className="pl-9 h-8 text-xs rounded-xl bg-[#F8FAFC] dark:bg-[#171717] border-[#E2E8F0] dark:border-[#333333]"
+                className="pl-9 h-8 text-xs rounded-xl bg-[#F8FAFC] dark:bg-[#171717] border-[#E2E8F0] dark:border-[#383838]"
               />
             </div>
             <select
               value={docSort}
               onChange={(e) => setDocSort(e.target.value as DocSort)}
-              className="h-8 px-2.5 rounded-xl border border-[#E2E8F0] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#171717] text-xs"
+              className="h-8 px-2.5 rounded-xl border border-[#E2E8F0] dark:border-[#383838] bg-[#F8FAFC] dark:bg-[#171717] text-xs"
             >
               <option value="added">Recently Added</option>
               <option value="name">Name (A-Z)</option>
@@ -805,7 +805,7 @@ function CollectionDetailView({ collectionId }: { collectionId: string }) {
                 : 'No documents match your search.'}
             </div>
           ) : (
-            <div className="divide-y divide-[#E2E8F0] dark:divide-[#333333]">
+            <div className="divide-y divide-[#E2E8F0] dark:divide-[#383838]">
               {filteredDocs.map((d) => (
                 <div key={d.filename} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
@@ -823,7 +823,7 @@ function CollectionDetailView({ collectionId }: { collectionId: string }) {
                       variant="outline"
                       size="sm"
                       onClick={() => setPreviewDoc(d.filename)}
-                      className="h-7 px-2.5 text-[11px] rounded-lg border-[#E2E8F0] dark:border-[#333333]"
+                      className="h-7 px-2.5 text-[11px] rounded-lg border-[#E2E8F0] dark:border-[#383838]"
                     >
                       <Eye className="w-3 h-3 mr-1" />
                       <span>Preview</span>
@@ -832,7 +832,7 @@ function CollectionDetailView({ collectionId }: { collectionId: string }) {
                       variant="outline"
                       size="sm"
                       onClick={() => setRemovingDoc(d.filename)}
-                      className="h-7 px-2.5 text-[11px] rounded-lg border-[#E2E8F0] dark:border-[#333333] hover:text-red-500"
+                      className="h-7 px-2.5 text-[11px] rounded-lg border-[#E2E8F0] dark:border-[#383838] hover:text-red-500"
                     >
                       <Trash2 className="w-3 h-3 mr-1" />
                       <span>Remove</span>
@@ -846,7 +846,7 @@ function CollectionDetailView({ collectionId }: { collectionId: string }) {
       </Card>
 
       {/* Collection-Specific Chat History */}
-      <Card className="border-[#E2E8F0] dark:border-[#333333] bg-white dark:bg-[#242424] rounded-2xl">
+      <Card className="border-[#E2E8F0] dark:border-[#383838] bg-white dark:bg-[#242424] rounded-2xl">
         <CardContent className="p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-bold">Collection Chat History ({sessions.length})</h2>
@@ -858,7 +858,7 @@ function CollectionDetailView({ collectionId }: { collectionId: string }) {
                   state: { newSession: Date.now() },
                 })
               }
-              className="h-8 px-3 text-xs rounded-xl border-[#E2E8F0] dark:border-[#333333]"
+              className="h-8 px-3 text-xs rounded-xl border-[#E2E8F0] dark:border-[#383838]"
             >
               <Plus className="w-3.5 h-3.5 mr-1.5" />
               <span>New Collection Chat</span>
@@ -870,7 +870,7 @@ function CollectionDetailView({ collectionId }: { collectionId: string }) {
               No conversations in this collection yet. Click "Ask AI about this collection" to start one.
             </div>
           ) : (
-            <div className="divide-y divide-[#E2E8F0] dark:divide-[#333333]">
+            <div className="divide-y divide-[#E2E8F0] dark:divide-[#383838]">
               {sessions.map((s) => (
                 <div key={s.session_id} className="py-3 flex items-center justify-between gap-3">
                   {editingSessId === s.session_id ? (
@@ -954,14 +954,14 @@ function CollectionDetailView({ collectionId }: { collectionId: string }) {
       {/* Add Existing Docs Modal */}
       {isAddDocsOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <Card className="w-full max-w-md border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] text-[#09090B] dark:text-[#171717] dark:text-white p-6 rounded-2xl space-y-4">
+          <Card className="w-full max-w-md border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#242424] text-[#09090B] dark:text-[#171717] dark:text-white p-6 rounded-2xl space-y-4">
             <h3 className="text-base font-bold">Add Existing Documents</h3>
             {addableLibraryDocs.length === 0 ? (
               <p className="text-xs text-[#52525B] dark:text-[#A1A1AA]">
                 All Knowledge Library documents are already in this collection.
               </p>
             ) : (
-              <div className="max-h-56 overflow-y-auto space-y-1 border border-[#E2E8F0] dark:border-[#333333] rounded-xl p-2">
+              <div className="max-h-56 overflow-y-auto space-y-1 border border-[#E2E8F0] dark:border-[#383838] rounded-xl p-2">
                 {addableLibraryDocs.map((fn) => {
                   const checked = docsToAdd.includes(fn)
                   return (
@@ -1002,7 +1002,7 @@ function CollectionDetailView({ collectionId }: { collectionId: string }) {
       {/* Remove Document From Collection Confirmation */}
       {removingDoc && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <Card className="w-full max-w-md border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] text-[#09090B] dark:text-[#171717] dark:text-white p-6 rounded-2xl space-y-4">
+          <Card className="w-full max-w-md border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#242424] text-[#09090B] dark:text-[#171717] dark:text-white p-6 rounded-2xl space-y-4">
             <h3 className="text-base font-bold">Remove "{removingDoc}"?</h3>
             <p className="text-xs text-[#52525B] dark:text-[#A1A1AA]">
               This removes the document from this collection only. The original file remains in your Knowledge Library.
@@ -1029,7 +1029,7 @@ function CollectionDetailView({ collectionId }: { collectionId: string }) {
       {/* Edit Collection Details Modal */}
       {isEditOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <Card className="w-full max-w-md border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] text-[#09090B] dark:text-[#171717] dark:text-white p-6 rounded-2xl space-y-4">
+          <Card className="w-full max-w-md border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#242424] text-[#09090B] dark:text-[#171717] dark:text-white p-6 rounded-2xl space-y-4">
             <h3 className="text-base font-bold">Edit Collection</h3>
             <div className="space-y-3">
               <Input value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="Name" className="text-xs" />
@@ -1069,7 +1069,7 @@ function CollectionDetailView({ collectionId }: { collectionId: string }) {
       {/* Document Preview Modal */}
       {previewDoc && (
         <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md p-3 sm:p-6 flex items-center justify-center">
-          <div className="h-full w-full max-w-7xl rounded-2xl overflow-hidden border border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#171717]">
+          <div className="h-full w-full max-w-7xl rounded-2xl overflow-hidden border border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#171717]">
             <DocumentViewer filename={previewDoc} onClose={() => setPreviewDoc(null)} />
           </div>
         </div>

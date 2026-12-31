@@ -16,6 +16,7 @@ const routeTitles: Record<string, string> = {
   '/': 'Dashboard',
   '/chat': 'Chats',
   '/documents': 'Knowledge Library',
+  '/workspace': 'Workspace',
   '/compare': 'Analyze & Compare',
   '/collections': 'Workspaces',
   '/history': 'Activity',
@@ -59,7 +60,7 @@ export function Navbar({ onMobileMenuClick }: NavbarProps) {
   }
 
   return (
-    <header className="h-14 px-4 md:px-6 flex items-center justify-between gap-3 sticky top-0 z-20 bg-white/95 dark:bg-[#171717]/95 backdrop-blur-md border-b border-[#E5E7EB] dark:border-[#333333] text-[#171717] dark:text-[#F5F5F5] select-none">
+    <header className="h-14 px-4 md:px-6 flex items-center justify-between gap-3 sticky top-0 z-20 bg-white/95 dark:bg-[#171717]/95 backdrop-blur-md border-b border-[#E5E7EB] dark:border-[#383838] text-[#171717] dark:text-[#F5F5F5] select-none">
       {/* Left: Mobile Menu + Page Title + AI Ready */}
       <div className="flex items-center gap-3 min-w-0">
         <Button
@@ -67,7 +68,7 @@ export function Navbar({ onMobileMenuClick }: NavbarProps) {
           size="icon"
           onClick={onMobileMenuClick}
           aria-label="Open navigation menu"
-          className="md:hidden text-[#64748B] dark:text-[#B3B3B3] hover:text-[#171717] dark:hover:text-white h-8 w-8 shrink-0"
+          className="md:hidden text-[#64748B] dark:text-[#C0C0C0] hover:text-[#171717] dark:hover:text-white h-8 w-8 shrink-0"
         >
           <Menu className="w-4 h-4" />
         </Button>
@@ -83,15 +84,15 @@ export function Navbar({ onMobileMenuClick }: NavbarProps) {
       {/* Right: Functional Document Search, Theme Toggle, Profile & Logout */}
       <div className="flex items-center gap-2">
         <form onSubmit={handleSearchSubmit} className="relative hidden sm:block w-52 md:w-72">
-          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#B3B3B3] pointer-events-none" />
+          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#C0C0C0] pointer-events-none" />
           <Input
             ref={searchInputRef}
             value={globalQuery}
             onChange={(e) => setGlobalQuery(e.target.value)}
             placeholder="Search documents..."
-            className="pl-9 pr-11 bg-[#F8FAFC] dark:bg-[#242424] border-[#E5E7EB] dark:border-[#333333] text-xs h-8 rounded-lg text-[#171717] dark:text-[#F5F5F5] placeholder:text-[#64748B] dark:text-[#B3B3B3] focus-visible:ring-[#3B82F6]/30"
+            className="pl-9 pr-11 bg-[#F8FAFC] dark:bg-[#242424] border-[#E5E7EB] dark:border-[#383838] text-xs h-8 rounded-lg text-[#171717] dark:text-[#F5F5F5] placeholder:text-[#64748B] dark:text-[#C0C0C0] focus-visible:ring-[#3B82F6]/30"
           />
-          <kbd className="hidden md:inline-flex absolute right-2 top-1/2 -translate-y-1/2 items-center rounded border border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#171717] px-1.5 py-0.5 text-[10px] font-mono text-[#64748B]">
+          <kbd className="hidden md:inline-flex absolute right-2 top-1/2 -translate-y-1/2 items-center rounded border border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#171717] px-1.5 py-0.5 text-[10px] font-mono text-[#64748B]">
             ⌘K
           </kbd>
         </form>
@@ -100,7 +101,7 @@ export function Navbar({ onMobileMenuClick }: NavbarProps) {
           variant="ghost"
           size="icon"
           onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-          className="text-[#64748B] dark:text-[#B3B3B3] hover:text-[#171717] dark:hover:text-white hover:bg-[#F1F5F9] dark:hover:bg-[#242424] rounded-lg h-8 w-8 shrink-0"
+          className="text-[#64748B] dark:text-[#C0C0C0] hover:text-[#171717] dark:hover:text-white hover:bg-[#F1F5F9] dark:hover:bg-[#242424] rounded-lg h-8 w-8 shrink-0"
           title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
         >
           {theme === 'dark' ? (
@@ -116,13 +117,13 @@ export function Navbar({ onMobileMenuClick }: NavbarProps) {
         >
           <Avatar
             fallback={initials}
-            className="h-7 w-7 text-[11px] font-semibold bg-[#171717] dark:bg-[#3B82F6] text-white border border-[#E5E7EB] dark:border-[#333333]"
+            className="h-7 w-7 text-[11px] font-semibold bg-[#171717] dark:bg-[#3B82F6] text-white border border-[#E5E7EB] dark:border-[#383838]"
           />
           <Button
             variant="ghost"
             size="icon"
             onClick={requestLogout}
-            className="text-[#64748B] dark:text-[#B3B3B3] hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg h-8 w-8 shrink-0"
+            className="text-[#64748B] dark:text-[#C0C0C0] hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg h-8 w-8 shrink-0"
             title="Sign Out"
           >
             <LogOut className="w-4 h-4" />

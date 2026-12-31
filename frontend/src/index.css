@@ -56,17 +56,17 @@
     --radius: 0.75rem;
   }
 
-  /* 🌙 Dark Mode Theme Tokens (High-Contrast Charcoal, Soft Blue #60A5FA & Yellow #F5C451) */
+  /* 🌙 Dark Mode Theme Tokens (High-Contrast Charcoal, Soft Blue #60A5FA & Warm Yellow #F5C451) */
   .dark {
     --bg: #111111;
     --sidebar: #171717;
     --header: #171717;
-    --surface: #1C1C1C;
+    --surface: #1E1E1E;
     --surface-hover: #242424;
-    --border: #333333;
+    --border: #383838;
     --text-primary: #F5F5F5;
-    --text-secondary: #B3B3B3;
-    --text-muted: #929292;
+    --text-secondary: #C0C0C0;
+    --text-muted: #A1A1AA;
     --primary: #F5F5F5;
     --primary-hover: #E5E5E5;
     --primary-soft: #172B45;
@@ -77,24 +77,24 @@
     --ai-soft: #172B45;
 
     --app-bg: #111111;
-    --app-surface: #1C1C1C;
+    --app-surface: #1E1E1E;
     --app-surface-elevated: #242424;
     --app-subtle: #171717;
     --app-text-primary: #F5F5F5;
-    --app-text-secondary: #B3B3B3;
-    --app-text-muted: #929292;
+    --app-text-secondary: #C0C0C0;
+    --app-text-muted: #A1A1AA;
     --app-accent: #60A5FA;
     --app-accent-hover: #93C5FD;
     --app-accent-soft: #172B45;
     --app-ai: #60A5FA;
     --app-ai-soft: #172B45;
-    --app-border: #333333;
+    --app-border: #383838;
     --app-success: #4ADE80;
     --app-error: #F87171;
 
     --background: 0 0% 7%;
     --foreground: 0 0% 96%;
-    --card: 0 0% 11%;
+    --card: 0 0% 12%;
     --card-foreground: 0 0% 96%;
     --popover: 0 0% 14%;
     --popover-foreground: 0 0% 96%;
@@ -102,10 +102,10 @@
     --secondary: 0 0% 14%;
     --secondary-foreground: 0 0% 96%;
     --muted: 0 0% 14%;
-    --muted-foreground: 0 0% 70%;
+    --muted-foreground: 0 0% 75%;
     --destructive: 0 91% 71%;
     --destructive-foreground: 0 0% 0%;
-    --input: 0 0% 20%;
+    --input: 0 0% 22%;
     --ring: 213 94% 68%;
   }
 }

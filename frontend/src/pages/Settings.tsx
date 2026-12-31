@@ -112,7 +112,7 @@ export default function Settings() {
   return (
     <div className="space-y-6 max-w-6xl mx-auto pb-12">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E5E7EB] dark:border-[#333333] pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E5E7EB] dark:border-[#383838] pb-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-[#EFF6FF] dark:bg-[#172B45] flex items-center justify-center">
@@ -131,7 +131,7 @@ export default function Settings() {
       {/* Layout: Left Tab Rail + Right Active Panel */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Compact Settings Sidebar */}
-        <Card className="lg:col-span-3 border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] p-2 h-fit rounded-xl shadow-none">
+        <Card className="lg:col-span-3 border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#242424] p-2 h-fit rounded-xl shadow-none">
           <nav className="flex lg:flex-col gap-1 overflow-x-auto">
             {tabs.map((tab) => {
               const Icon = tab.icon
@@ -145,7 +145,7 @@ export default function Settings() {
                     'flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap text-left',
                     active
                       ? 'bg-[#EFF6FF] dark:bg-[#172B45] text-[#171717] dark:text-[#F5F5F5] font-semibold'
-                      : 'text-[#64748B] dark:text-[#B3B3B3] hover:bg-[#F8FAFC] dark:hover:bg-[#242424] hover:text-[#171717] dark:hover:text-[#F8FAFC]'
+                      : 'text-[#64748B] dark:text-[#C0C0C0] hover:bg-[#F8FAFC] dark:hover:bg-[#242424] hover:text-[#171717] dark:hover:text-[#F8FAFC]'
                   )}
                 >
                   <Icon className={cn('w-4 h-4 shrink-0', active ? 'text-[#3B82F6]' : 'text-[#64748B]')} />
@@ -160,7 +160,7 @@ export default function Settings() {
         <div className="lg:col-span-9 space-y-5">
           {/* A. General */}
           {activeTab === 'general' && (
-            <Card className="border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] rounded-xl shadow-none">
+            <Card className="border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#242424] rounded-xl shadow-none">
               <CardHeader className="p-5 pb-3">
                 <CardTitle className="text-base font-semibold text-[#171717] dark:text-[#F5F5F5]">
                   General Preferences
@@ -177,7 +177,7 @@ export default function Settings() {
                   <select
                     value={defaultView}
                     onChange={(e) => setDefaultView(e.target.value)}
-                    className="w-full h-9 px-3 rounded-lg border border-[#E5E7EB] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#242424] text-xs text-[#171717] dark:text-[#F5F5F5]"
+                    className="w-full h-9 px-3 rounded-lg border border-[#E5E7EB] dark:border-[#383838] bg-[#F8FAFC] dark:bg-[#242424] text-xs text-[#171717] dark:text-[#F5F5F5]"
                   >
                     <option value="/">Dashboard</option>
                     <option value="/chat">AI Chats</option>
@@ -202,7 +202,7 @@ export default function Settings() {
 
           {/* B. Appearance */}
           {activeTab === 'appearance' && (
-            <Card className="border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] rounded-xl shadow-none">
+            <Card className="border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#242424] rounded-xl shadow-none">
               <CardHeader className="p-5 pb-3">
                 <CardTitle className="text-base font-semibold text-[#171717] dark:text-[#F5F5F5]">
                   Appearance
@@ -232,7 +232,7 @@ export default function Settings() {
                           'text-left p-4 rounded-xl border transition-colors space-y-2',
                           selected
                             ? 'border-[#3B82F6] bg-[#EFF6FF]/60 dark:bg-[#172B45]'
-                            : 'border-[#E5E7EB] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#171717] hover:border-[#3B82F6]/50'
+                            : 'border-[#E5E7EB] dark:border-[#383838] bg-[#F8FAFC] dark:bg-[#171717] hover:border-[#3B82F6]/50'
                         )}
                       >
                         <div className="flex items-center justify-between">
@@ -241,7 +241,7 @@ export default function Settings() {
                         </div>
                         <div>
                           <p className="text-xs font-semibold text-[#171717] dark:text-[#F5F5F5]">{opt.label}</p>
-                          <p className="text-[11px] text-[#64748B] dark:text-[#B3B3B3] mt-0.5">{opt.desc}</p>
+                          <p className="text-[11px] text-[#64748B] dark:text-[#C0C0C0] mt-0.5">{opt.desc}</p>
                         </div>
                       </button>
                     )
@@ -253,7 +253,7 @@ export default function Settings() {
 
           {/* C. AI & Retrieval Settings */}
           {activeTab === 'retrieval' && (
-            <Card className="border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] rounded-xl shadow-none">
+            <Card className="border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#242424] rounded-xl shadow-none">
               <CardHeader className="p-5 pb-3">
                 <CardTitle className="text-base font-semibold text-[#171717] dark:text-[#F5F5F5]">
                   AI & Retrieval Settings
@@ -264,22 +264,22 @@ export default function Settings() {
               </CardHeader>
               <CardContent className="p-5 pt-0 space-y-5">
                 {/* 3-Stage Pipeline Clarification */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-xl bg-[#F8FAFC] dark:bg-[#171717] border border-[#E5E7EB] dark:border-[#333333] text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-xl bg-[#F8FAFC] dark:bg-[#171717] border border-[#E5E7EB] dark:border-[#383838] text-xs">
                   <div>
                     <span className="font-semibold text-[#3B82F6]">1. Initial Candidates</span>
-                    <p className="text-[11px] text-[#64748B] dark:text-[#B3B3B3] mt-0.5">
+                    <p className="text-[11px] text-[#64748B] dark:text-[#C0C0C0] mt-0.5">
                       Top-{topK} chunks per query fetched via Dense + BM25 + RRF (k={ragData?.config?.rrf_k ?? 60}).
                     </p>
                   </div>
                   <div>
                     <span className="font-semibold text-[#3B82F6]">2. Reranked Candidates</span>
-                    <p className="text-[11px] text-[#64748B] dark:text-[#B3B3B3] mt-0.5">
+                    <p className="text-[11px] text-[#64748B] dark:text-[#C0C0C0] mt-0.5">
                       {useCrossEncoder ? 'Cross-Encoder + Hybrid fallback' : 'Multi-signal hybrid reranker'} orders best evidence.
                     </p>
                   </div>
                   <div>
                     <span className="font-semibold text-[#3B82F6]">3. Final LLM Context</span>
-                    <p className="text-[11px] text-[#64748B] dark:text-[#B3B3B3] mt-0.5">
+                    <p className="text-[11px] text-[#64748B] dark:text-[#C0C0C0] mt-0.5">
                       Up to {maxTotalChunks} highest-scoring chunks passed to Gemini for synthesis.
                     </p>
                   </div>
@@ -302,7 +302,7 @@ export default function Settings() {
                         max={3000}
                         value={chunkSize}
                         onChange={(e) => setChunkSize(Number(e.target.value))}
-                        className="h-9 text-xs bg-[#F8FAFC] dark:bg-[#242424] border-[#E5E7EB] dark:border-[#333333]"
+                        className="h-9 text-xs bg-[#F8FAFC] dark:bg-[#242424] border-[#E5E7EB] dark:border-[#383838]"
                       />
                       <p className="text-[11px] text-[#64748B]">
                         Controls how much text is stored in each document chunk (applies to new uploads).
@@ -319,7 +319,7 @@ export default function Settings() {
                         max={1000}
                         value={chunkOverlap}
                         onChange={(e) => setChunkOverlap(Number(e.target.value))}
-                        className="h-9 text-xs bg-[#F8FAFC] dark:bg-[#242424] border-[#E5E7EB] dark:border-[#333333]"
+                        className="h-9 text-xs bg-[#F8FAFC] dark:bg-[#242424] border-[#E5E7EB] dark:border-[#383838]"
                       />
                       <p className="text-[11px] text-[#64748B]">
                         Controls how much text is shared between consecutive chunks to preserve continuity.
@@ -336,7 +336,7 @@ export default function Settings() {
                         max={20}
                         value={topK}
                         onChange={(e) => setTopK(Number(e.target.value))}
-                        className="h-9 text-xs bg-[#F8FAFC] dark:bg-[#242424] border-[#E5E7EB] dark:border-[#333333]"
+                        className="h-9 text-xs bg-[#F8FAFC] dark:bg-[#242424] border-[#E5E7EB] dark:border-[#383838]"
                       />
                       <p className="text-[11px] text-[#64748B]">
                         Number of candidate chunks initially retrieved for a question.
@@ -353,7 +353,7 @@ export default function Settings() {
                         max={25}
                         value={maxTotalChunks}
                         onChange={(e) => setMaxTotalChunks(Number(e.target.value))}
-                        className="h-9 text-xs bg-[#F8FAFC] dark:bg-[#242424] border-[#E5E7EB] dark:border-[#333333]"
+                        className="h-9 text-xs bg-[#F8FAFC] dark:bg-[#242424] border-[#E5E7EB] dark:border-[#383838]"
                       />
                       <p className="text-[11px] text-[#64748B]">
                         Maximum number of reranked chunks passed into the LLM prompt.
@@ -362,7 +362,7 @@ export default function Settings() {
                   </div>
                 )}
 
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl border border-[#E5E7EB] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#171717]">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl border border-[#E5E7EB] dark:border-[#383838] bg-[#F8FAFC] dark:bg-[#171717]">
                   <div>
                     <p className="text-xs font-semibold text-[#171717] dark:text-[#F5F5F5]">
                       Cross-Encoder Reranker
@@ -413,7 +413,7 @@ export default function Settings() {
 
           {/* D. Security & Privacy */}
           {activeTab === 'security' && (
-            <Card className="border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] rounded-xl shadow-none">
+            <Card className="border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#242424] rounded-xl shadow-none">
               <CardHeader className="p-5 pb-3">
                 <CardTitle className="text-base font-semibold text-[#171717] dark:text-[#F5F5F5]">
                   Security & Privacy
@@ -423,17 +423,17 @@ export default function Settings() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="p-5 pt-0 space-y-4 text-xs">
-                <div className="rounded-xl border border-[#E5E7EB] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#171717] p-4 space-y-2">
+                <div className="rounded-xl border border-[#E5E7EB] dark:border-[#383838] bg-[#F8FAFC] dark:bg-[#171717] p-4 space-y-2">
                   <p className="font-semibold text-[#171717] dark:text-[#F5F5F5]">Document Privacy & Isolation</p>
-                  <p className="text-[#64748B] dark:text-[#B3B3B3] leading-relaxed">
+                  <p className="text-[#64748B] dark:text-[#C0C0C0] leading-relaxed">
                     Uploaded documents are scoped to your workspace identity, sanitized against embedded prompt-injection delimiters, and validated to prevent secret or unauthorized link leakage. API keys and server credentials are never exposed to the client.
                   </p>
                 </div>
 
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-[#E5E7EB] dark:border-[#333333]">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-[#E5E7EB] dark:border-[#383838]">
                   <div>
                     <p className="font-semibold text-[#171717] dark:text-[#F5F5F5]">Clear Conversation History</p>
-                    <p className="text-[#64748B] dark:text-[#B3B3B3] mt-0.5">
+                    <p className="text-[#64748B] dark:text-[#C0C0C0] mt-0.5">
                       Permanently remove all saved AI chat sessions from your workspace.
                     </p>
                   </div>
@@ -453,7 +453,7 @@ export default function Settings() {
 
           {/* E. Storage & Data Management */}
           {activeTab === 'storage' && (
-            <Card className="border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] rounded-xl shadow-none">
+            <Card className="border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#242424] rounded-xl shadow-none">
               <CardHeader className="p-5 pb-3">
                 <CardTitle className="text-base font-semibold text-[#171717] dark:text-[#F5F5F5]">
                   Storage & Data Management
@@ -464,19 +464,19 @@ export default function Settings() {
               </CardHeader>
               <CardContent className="p-5 pt-0 space-y-4">
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="p-3.5 rounded-xl border border-[#E5E7EB] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#171717]">
+                  <div className="p-3.5 rounded-xl border border-[#E5E7EB] dark:border-[#383838] bg-[#F8FAFC] dark:bg-[#171717]">
                     <p className="text-[11px] text-[#64748B]">Files Indexed</p>
                     <p className="text-lg font-bold text-[#171717] dark:text-[#F5F5F5] mt-0.5">{stats.files}</p>
                   </div>
-                  <div className="p-3.5 rounded-xl border border-[#E5E7EB] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#171717]">
+                  <div className="p-3.5 rounded-xl border border-[#E5E7EB] dark:border-[#383838] bg-[#F8FAFC] dark:bg-[#171717]">
                     <p className="text-[11px] text-[#64748B]">Total Pages</p>
                     <p className="text-lg font-bold text-[#171717] dark:text-[#F5F5F5] mt-0.5">{stats.pages}</p>
                   </div>
-                  <div className="p-3.5 rounded-xl border border-[#E5E7EB] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#171717]">
+                  <div className="p-3.5 rounded-xl border border-[#E5E7EB] dark:border-[#383838] bg-[#F8FAFC] dark:bg-[#171717]">
                     <p className="text-[11px] text-[#64748B]">Total Chunks</p>
                     <p className="text-lg font-bold text-[#171717] dark:text-[#F5F5F5] mt-0.5">{stats.chunks}</p>
                   </div>
-                  <div className="p-3.5 rounded-xl border border-[#E5E7EB] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#171717]">
+                  <div className="p-3.5 rounded-xl border border-[#E5E7EB] dark:border-[#383838] bg-[#F8FAFC] dark:bg-[#171717]">
                     <p className="text-[11px] text-[#64748B]">Storage Used</p>
                     <p className="text-lg font-bold text-[#171717] dark:text-[#F5F5F5] mt-0.5">
                       {formatBytes(stats.storage_bytes)}
@@ -484,12 +484,12 @@ export default function Settings() {
                   </div>
                 </div>
 
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-[#E5E7EB] dark:border-[#333333]">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-[#E5E7EB] dark:border-[#383838]">
                   <div>
                     <p className="text-xs font-semibold text-[#171717] dark:text-[#F5F5F5]">
                       Manage Knowledge Library
                     </p>
-                    <p className="text-[11px] text-[#64748B] dark:text-[#B3B3B3] mt-0.5">
+                    <p className="text-[11px] text-[#64748B] dark:text-[#C0C0C0] mt-0.5">
                       Inspect individual files or remove all indexed documents and vector embeddings.
                     </p>
                   </div>
@@ -520,7 +520,7 @@ export default function Settings() {
 
           {/* F. About */}
           {activeTab === 'about' && (
-            <Card className="border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] rounded-xl shadow-none">
+            <Card className="border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#242424] rounded-xl shadow-none">
               <CardHeader className="p-5 pb-3">
                 <CardTitle className="text-base font-semibold text-[#171717] dark:text-[#F5F5F5]">
                   About DocuMind AI
@@ -530,15 +530,15 @@ export default function Settings() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="p-5 pt-0 space-y-3 text-xs">
-                <div className="flex justify-between py-2 border-b border-[#E5E7EB] dark:border-[#333333]">
+                <div className="flex justify-between py-2 border-b border-[#E5E7EB] dark:border-[#383838]">
                   <span className="text-[#64748B]">Application</span>
                   <span className="font-semibold text-[#171717] dark:text-[#F5F5F5]">DocuMind AI</span>
                 </div>
-                <div className="flex justify-between py-2 border-b border-[#E5E7EB] dark:border-[#333333]">
+                <div className="flex justify-between py-2 border-b border-[#E5E7EB] dark:border-[#383838]">
                   <span className="text-[#64748B]">Version</span>
                   <span className="font-mono text-[#171717] dark:text-[#F5F5F5]">1.0.0</span>
                 </div>
-                <div className="flex justify-between py-2 border-b border-[#E5E7EB] dark:border-[#333333]">
+                <div className="flex justify-between py-2 border-b border-[#E5E7EB] dark:border-[#383838]">
                   <span className="text-[#64748B]">Supported Formats</span>
                   <span className="text-[#171717] dark:text-[#F5F5F5]">PDF, DOCX, PPTX, TXT, MD</span>
                 </div>
@@ -555,7 +555,7 @@ export default function Settings() {
       {/* Confirmation Dialog */}
       {confirmAction && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-sm rounded-xl border border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] p-5 space-y-4">
+          <div className="w-full max-w-sm rounded-xl border border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#242424] p-5 space-y-4">
             <div className="flex items-center gap-2.5 text-red-600">
               <AlertTriangle className="w-5 h-5 shrink-0" />
               <h3 className="text-sm font-semibold">

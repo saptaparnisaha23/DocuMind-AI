@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   Library,
   FolderKanban,
+  FolderOpen,
   GitCompare,
   Clock3,
   Settings,
@@ -140,9 +141,10 @@ export function Sidebar({
   }, [sessionsData?.chats, searchQuery, pinnedIds, renamedTitles])
 
   const navItems = [
+    { path: '/', label: 'Dashboard', icon: LayoutDashboard, exact: true },
     { path: '/chat', label: 'Chats', icon: MessageSquare, exact: false },
-    { path: '/', label: 'Workspace', icon: LayoutDashboard, exact: true },
     { path: '/documents', label: 'Knowledge Library', icon: Library, exact: false },
+    { path: '/workspace', label: 'Workspace', icon: FolderOpen, exact: true },
     { path: '/collections', label: 'Workspaces', icon: FolderKanban, exact: false },
     { path: '/compare', label: 'Analyze & Compare', icon: GitCompare, exact: false },
     { path: '/history', label: 'Activity', icon: Clock3, exact: false },
@@ -175,7 +177,7 @@ export function Sidebar({
                 'group flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs transition-colors',
                 isActive
                   ? 'bg-[#EFF6FF] dark:bg-[#172B45] text-[#171717] dark:text-[#F5F5F5] font-medium'
-                  : 'text-[#64748B] dark:text-[#B3B3B3] hover:bg-[#F1F5F9] dark:hover:bg-[#242424] hover:text-[#171717] dark:hover:text-[#F8FAFC]'
+                  : 'text-[#64748B] dark:text-[#C0C0C0] hover:bg-[#F1F5F9] dark:hover:bg-[#242424] hover:text-[#171717] dark:hover:text-[#F8FAFC]'
               )}
             >
               {isEditing ? (
@@ -261,9 +263,9 @@ export function Sidebar({
   }
 
   const sidebarBody = (
-    <div className="flex flex-col h-full bg-white dark:bg-[#171717] border-r border-[#E5E7EB] dark:border-[#333333] text-[#171717] dark:text-[#F5F5F5] select-none">
+    <div className="flex flex-col h-full bg-white dark:bg-[#171717] border-r border-[#E5E7EB] dark:border-[#383838] text-[#171717] dark:text-[#F5F5F5] select-none">
       {/* 1. Branding & Collapse Toggle */}
-      <div className={cn('h-14 px-3.5 flex items-center border-b border-[#E5E7EB] dark:border-[#333333] shrink-0', isCollapsed ? 'justify-center' : 'justify-between')}>
+      <div className={cn('h-14 px-3.5 flex items-center border-b border-[#E5E7EB] dark:border-[#383838] shrink-0', isCollapsed ? 'justify-center' : 'justify-between')}>
         {!isCollapsed && (
           <Link to="/" onClick={() => setIsMobileOpen(false)} className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-[#EFF6FF] dark:bg-[#172B45] border border-[#3B82F6]/20 flex items-center justify-center relative shrink-0">
@@ -281,7 +283,7 @@ export function Sidebar({
           size="icon"
           onClick={() => setIsCollapsed(!isCollapsed)}
           aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="hidden md:flex h-7 w-7 text-[#64748B] dark:text-[#B3B3B3] hover:text-[#171717] dark:hover:text-white hover:bg-[#F1F5F9] dark:hover:bg-[#242424] rounded-lg"
+          className="hidden md:flex h-7 w-7 text-[#64748B] dark:text-[#C0C0C0] hover:text-[#171717] dark:hover:text-white hover:bg-[#F1F5F9] dark:hover:bg-[#242424] rounded-lg"
         >
           {isCollapsed ? <ChevronsRight className="w-4 h-4" /> : <ChevronsLeft className="w-4 h-4" />}
         </Button>
@@ -301,7 +303,7 @@ export function Sidebar({
         <Button
           onClick={handleNewSession}
           className={cn(
-            'w-full h-9 rounded-lg bg-[#171717] hover:bg-[#262626] dark:bg-white dark:hover:bg-[#E2E8F0] text-white dark:text-[#171717] font-medium text-xs shadow-none border-0 transition-colors flex items-center justify-center gap-2',
+            'w-full h-9 rounded-lg bg-[#171717] hover:bg-[#262626] text-white dark:bg-[#242424] dark:hover:bg-[#2E2E2E] dark:text-[#F5F5F5] border border-transparent dark:border-[#383838] font-medium text-xs shadow-none transition-colors flex items-center justify-center gap-2',
             isCollapsed && 'px-0'
           )}
           title="New AI Session"
@@ -327,7 +329,7 @@ export function Sidebar({
                   'flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] transition-colors',
                   active
                     ? 'bg-[#EFF6FF] dark:bg-[#172B45] text-[#171717] dark:text-[#F5F5F5] font-semibold'
-                    : 'text-[#64748B] dark:text-[#B3B3B3] hover:bg-[#F8FAFC] dark:hover:bg-[#242424] hover:text-[#171717] dark:hover:text-[#F8FAFC] font-medium',
+                    : 'text-[#64748B] dark:text-[#C0C0C0] hover:bg-[#F8FAFC] dark:hover:bg-[#242424] hover:text-[#171717] dark:hover:text-[#F8FAFC] font-medium',
                   isCollapsed && 'justify-center px-0'
                 )}
               >
@@ -345,14 +347,14 @@ export function Sidebar({
 
         {/* Recent Chats Accordion inside Sidebar */}
         {!isCollapsed && (
-          <div className="pt-2 border-t border-[#E5E7EB] dark:border-[#333333] space-y-2">
+          <div className="pt-2 border-t border-[#E5E7EB] dark:border-[#383838] space-y-2">
             <button
               type="button"
               onClick={() => setShowChatsDrawer((prev) => !prev)}
-              className="w-full px-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#B3B3B3] hover:text-[#171717] dark:hover:text-white"
+              className="w-full px-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#C0C0C0] hover:text-[#171717] dark:hover:text-white"
             >
               <span>Recent Sessions</span>
-              <span className="text-[10px] font-mono bg-[#F8FAFC] dark:bg-[#242424] px-1.5 py-0.5 rounded border border-[#E5E7EB] dark:border-[#333333]">
+              <span className="text-[10px] font-mono bg-[#F8FAFC] dark:bg-[#242424] px-1.5 py-0.5 rounded border border-[#E5E7EB] dark:border-[#383838]">
                 {(sessionsData?.chats || []).length}
               </span>
             </button>
@@ -365,7 +367,7 @@ export function Sidebar({
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Filter chats..."
-                    className="h-7 pl-7 text-xs bg-[#F8FAFC] dark:bg-[#242424] border-[#E5E7EB] dark:border-[#333333] rounded-md"
+                    className="h-7 pl-7 text-xs bg-[#F8FAFC] dark:bg-[#242424] border-[#E5E7EB] dark:border-[#383838] rounded-md"
                   />
                 </div>
 
@@ -391,7 +393,7 @@ export function Sidebar({
       </div>
 
       {/* 4. Bottom User Card (no duplicate workspace statistics) */}
-      <div className="p-3 border-t border-[#E5E7EB] dark:border-[#333333] shrink-0">
+      <div className="p-3 border-t border-[#E5E7EB] dark:border-[#383838] shrink-0">
         <div className={cn('flex items-center gap-2', isCollapsed ? 'justify-center' : 'justify-between')}>
           <div className="flex items-center gap-2 min-w-0">
             <Avatar
@@ -403,7 +405,7 @@ export function Sidebar({
                 <p className="text-xs font-medium text-[#171717] dark:text-[#F5F5F5] truncate">
                   {user?.name || 'Demo User'}
                 </p>
-                <p className="text-[10px] text-[#64748B] dark:text-[#B3B3B3] truncate">{user?.email || 'workspace'}</p>
+                <p className="text-[10px] text-[#64748B] dark:text-[#C0C0C0] truncate">{user?.email || 'workspace'}</p>
               </div>
             )}
           </div>
@@ -412,7 +414,7 @@ export function Sidebar({
               variant="ghost"
               size="icon"
               onClick={requestLogout}
-              className="h-7 w-7 text-[#64748B] dark:text-[#B3B3B3] hover:text-red-500 rounded-md shrink-0"
+              className="h-7 w-7 text-[#64748B] dark:text-[#C0C0C0] hover:text-red-500 rounded-md shrink-0"
               title="Sign Out"
             >
               <LogOut className="w-3.5 h-3.5" />

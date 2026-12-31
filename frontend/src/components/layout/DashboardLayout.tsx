@@ -19,7 +19,7 @@ export function DashboardLayout() {
 
       <div className="flex-1 flex flex-col min-w-0 bg-[#F8FAFC] dark:bg-[#111111]">
         <Navbar onMobileMenuClick={() => setIsMobileOpen(true)} />
-        <main className="flex-1 p-4 md:p-6 lg:p-8 overflow-y-auto bg-[#F8FAFC] dark:bg-[#111111]">
+        <main className="flex-1 p-4 md:p-6 lg:p-8 overflow-y-auto bg-[#F8FAFC] dark:bg-[#111111] dark:bg-[radial-gradient(ellipse_75%_38%_at_50%_-5%,rgba(245,196,81,0.06),transparent_70%)]">
           <Outlet />
         </main>
       </div>

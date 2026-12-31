@@ -6,6 +6,7 @@ import NewChat from '@/pages/NewChat'
 import Documents from '@/pages/Documents'
 import CompareDocuments from '@/pages/CompareDocuments'
 import Collections from '@/pages/Collections'
+import Workspace from '@/pages/Workspace'
 import History from '@/pages/History'
 import Settings from '@/pages/Settings'
 import AuthPage from '@/pages/AuthPage'
@@ -42,6 +43,7 @@ export function AppRouter() {
         <Route path="/" element={<Dashboard />} />
         <Route path="/chat" element={<NewChat />} />
         <Route path="/documents" element={<Documents />} />
+        <Route path="/workspace" element={<Workspace />} />
         <Route path="/compare" element={<CompareDocuments />} />
         <Route path="/collections" element={<Collections />} />
         <Route path="/collections/:collectionId" element={<Collections />} />

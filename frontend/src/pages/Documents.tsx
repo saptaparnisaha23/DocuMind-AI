@@ -157,7 +157,7 @@ export default function Documents() {
       )}
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E5E7EB] dark:border-[#333333] pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E5E7EB] dark:border-[#383838] pb-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-[#EFF6FF] dark:bg-[#172B45] flex items-center justify-center">
@@ -178,7 +178,7 @@ export default function Documents() {
             size="sm"
             onClick={() => refetch()}
             disabled={isFetching}
-            className="h-9 px-3 text-xs border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] text-[#171717] dark:text-[#F5F5F5] rounded-lg"
+            className="h-9 px-3 text-xs border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#242424] text-[#171717] dark:text-[#F5F5F5] rounded-lg"
           >
             <RefreshCw className={cn('w-3.5 h-3.5 mr-1.5', isFetching && 'animate-spin')} />
             Refresh
@@ -188,7 +188,7 @@ export default function Documents() {
               variant="outline"
               size="sm"
               onClick={() => setConfirmDeleteAllDocs(true)}
-              className="h-9 px-3 text-xs border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] text-[#64748B] dark:text-[#B3B3B3] hover:text-red-600 hover:border-red-300 rounded-lg"
+              className="h-9 px-3 text-xs border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#242424] text-[#64748B] dark:text-[#C0C0C0] hover:text-red-600 hover:border-red-300 rounded-lg"
             >
               <Trash2 className="w-3.5 h-3.5 mr-1.5" />
               Remove All
@@ -205,15 +205,15 @@ export default function Documents() {
       </div>
 
       {/* Controls: Search, Filter Tabs, Sort, View Toggle */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white dark:bg-[#242424] p-3 rounded-xl border border-[#E5E7EB] dark:border-[#333333]">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white dark:bg-[#242424] p-3 rounded-xl border border-[#E5E7EB] dark:border-[#383838]">
         <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1">
           <div className="relative flex-1 max-w-sm">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#B3B3B3] pointer-events-none" />
+            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#C0C0C0] pointer-events-none" />
             <Input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search documents by name..."
-              className="pl-9 h-8 text-xs bg-[#F8FAFC] dark:bg-[#242424] border-[#E5E7EB] dark:border-[#333333] rounded-lg"
+              className="pl-9 h-8 text-xs bg-[#F8FAFC] dark:bg-[#242424] border-[#E5E7EB] dark:border-[#383838] rounded-lg"
             />
           </div>
 
@@ -227,7 +227,7 @@ export default function Documents() {
                   'px-2.5 py-1 rounded-md text-xs font-medium transition-colors',
                   selectedFilter === tab
                     ? 'bg-[#EFF6FF] dark:bg-[#172B45] text-[#3B82F6]'
-                    : 'text-[#64748B] dark:text-[#B3B3B3] hover:text-[#171717] dark:hover:text-[#F8FAFC] hover:bg-[#F8FAFC] dark:hover:bg-[#242424]'
+                    : 'text-[#64748B] dark:text-[#C0C0C0] hover:text-[#171717] dark:hover:text-[#F8FAFC] hover:bg-[#F8FAFC] dark:hover:bg-[#242424]'
                 )}
               >
                 {tab}
@@ -237,7 +237,7 @@ export default function Documents() {
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 border border-[#E5E7EB] dark:border-[#333333] rounded-lg px-2.5 h-8 bg-[#F8FAFC] dark:bg-[#242424]">
+          <div className="flex items-center gap-1.5 border border-[#E5E7EB] dark:border-[#383838] rounded-lg px-2.5 h-8 bg-[#F8FAFC] dark:bg-[#242424]">
             <ArrowUpDown className="w-3.5 h-3.5 text-[#64748B]" />
             <select
               value={sortBy}
@@ -252,7 +252,7 @@ export default function Documents() {
             </select>
           </div>
 
-          <div className="flex items-center border border-[#E5E7EB] dark:border-[#333333] rounded-lg p-0.5 bg-[#F8FAFC] dark:bg-[#242424]">
+          <div className="flex items-center border border-[#E5E7EB] dark:border-[#383838] rounded-lg p-0.5 bg-[#F8FAFC] dark:bg-[#242424]">
             <button
               type="button"
               onClick={() => setViewMode('list')}
@@ -309,11 +309,11 @@ export default function Documents() {
           }}
         />
       ) : viewMode === 'list' ? (
-        <Card className="border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] rounded-xl shadow-none overflow-hidden">
+        <Card className="border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#242424] rounded-xl shadow-none overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#E5E7EB] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#171717] text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                <tr className="border-b border-[#E5E7EB] dark:border-[#383838] bg-[#F8FAFC] dark:bg-[#171717] text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
                   <th className="py-3 px-4">Document</th>
                   <th className="py-3 px-4">Type</th>
                   <th className="py-3 px-4">Pages</th>
@@ -324,7 +324,7 @@ export default function Documents() {
                   <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E5E7EB] dark:divide-[#333333] text-xs">
+              <tbody className="divide-y divide-[#E5E7EB] dark:divide-[#383838] text-xs">
                 {filteredDocuments.map((doc) => (
                   <tr key={doc.id} className="hover:bg-[#F8FAFC] dark:hover:bg-[#242424] transition-colors">
                     <td className="py-3 px-4 font-medium text-[#171717] dark:text-[#F5F5F5] max-w-[260px] truncate">
@@ -341,9 +341,9 @@ export default function Documents() {
                         {doc.type}
                       </span>
                     </td>
-                    <td className="py-3 px-4 text-[#64748B] dark:text-[#B3B3B3] tabular-nums">{doc.pages}</td>
-                    <td className="py-3 px-4 text-[#64748B] dark:text-[#B3B3B3] tabular-nums">{doc.chunks}</td>
-                    <td className="py-3 px-4 text-[#64748B] dark:text-[#B3B3B3] tabular-nums">{doc.size}</td>
+                    <td className="py-3 px-4 text-[#64748B] dark:text-[#C0C0C0] tabular-nums">{doc.pages}</td>
+                    <td className="py-3 px-4 text-[#64748B] dark:text-[#C0C0C0] tabular-nums">{doc.chunks}</td>
+                    <td className="py-3 px-4 text-[#64748B] dark:text-[#C0C0C0] tabular-nums">{doc.size}</td>
                     <td className="py-3 px-4">
                       <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
@@ -357,7 +357,7 @@ export default function Documents() {
                           variant="ghost"
                           size="icon"
                           onClick={() => setPreviewDocFilename(doc.filename)}
-                          className="h-7 w-7 text-[#64748B] dark:text-[#B3B3B3] hover:text-[#3B82F6]"
+                          className="h-7 w-7 text-[#64748B] dark:text-[#C0C0C0] hover:text-[#3B82F6]"
                           title="Open / Preview"
                         >
                           <Eye className="w-3.5 h-3.5" />
@@ -366,7 +366,7 @@ export default function Documents() {
                           variant="ghost"
                           size="icon"
                           onClick={() => navigate(`/chat?document=${encodeURIComponent(doc.filename)}`)}
-                          className="h-7 w-7 text-[#64748B] dark:text-[#B3B3B3] hover:text-[#3B82F6]"
+                          className="h-7 w-7 text-[#64748B] dark:text-[#C0C0C0] hover:text-[#3B82F6]"
                           title="Ask AI about this document"
                         >
                           <MessageSquare className="w-3.5 h-3.5" />
@@ -375,7 +375,7 @@ export default function Documents() {
                           variant="ghost"
                           size="icon"
                           onClick={() => setSelectedDocDetails(doc)}
-                          className="h-7 w-7 text-[#64748B] dark:text-[#B3B3B3] hover:text-[#171717] dark:hover:text-white"
+                          className="h-7 w-7 text-[#64748B] dark:text-[#C0C0C0] hover:text-[#171717] dark:hover:text-white"
                           title="View Details"
                         >
                           <Info className="w-3.5 h-3.5" />
@@ -384,7 +384,7 @@ export default function Documents() {
                           variant="ghost"
                           size="icon"
                           onClick={() => setDeletingDoc(doc)}
-                          className="h-7 w-7 text-[#64748B] dark:text-[#B3B3B3] hover:text-red-600"
+                          className="h-7 w-7 text-[#64748B] dark:text-[#C0C0C0] hover:text-red-600"
                           title="Delete"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -402,7 +402,7 @@ export default function Documents() {
           {filteredDocuments.map((doc) => (
             <Card
               key={doc.id}
-              className="border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] rounded-xl p-4 shadow-none flex flex-col justify-between gap-4 hover:border-[#3B82F6]/60 transition-colors"
+              className="border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#242424] rounded-xl p-4 shadow-none flex flex-col justify-between gap-4 hover:border-[#3B82F6]/60 transition-colors"
             >
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
@@ -421,14 +421,14 @@ export default function Documents() {
                   {doc.pages} {doc.pages === 1 ? 'page' : 'pages'} · {doc.chunks} chunks · {doc.size}
                 </p>
               </div>
-              <div className="flex items-center justify-between pt-3 border-t border-[#E5E7EB] dark:border-[#333333]">
+              <div className="flex items-center justify-between pt-3 border-t border-[#E5E7EB] dark:border-[#383838]">
                 <span className="text-[11px] text-[#64748B]">{doc.uploadDate}</span>
                 <div className="flex items-center gap-1">
                   <Button
                     variant="ghost"
                     size="icon"
                     onClick={() => setPreviewDocFilename(doc.filename)}
-                    className="h-7 w-7 text-[#64748B] dark:text-[#B3B3B3] hover:text-[#3B82F6]"
+                    className="h-7 w-7 text-[#64748B] dark:text-[#C0C0C0] hover:text-[#3B82F6]"
                     title="Open / Preview"
                   >
                     <Eye className="w-3.5 h-3.5" />
@@ -437,7 +437,7 @@ export default function Documents() {
                     variant="ghost"
                     size="icon"
                     onClick={() => navigate(`/chat?document=${encodeURIComponent(doc.filename)}`)}
-                    className="h-7 w-7 text-[#64748B] dark:text-[#B3B3B3] hover:text-[#3B82F6]"
+                    className="h-7 w-7 text-[#64748B] dark:text-[#C0C0C0] hover:text-[#3B82F6]"
                     title="Ask AI"
                   >
                     <MessageSquare className="w-3.5 h-3.5" />
@@ -446,7 +446,7 @@ export default function Documents() {
                     variant="ghost"
                     size="icon"
                     onClick={() => setDeletingDoc(doc)}
-                    className="h-7 w-7 text-[#64748B] dark:text-[#B3B3B3] hover:text-red-600"
+                    className="h-7 w-7 text-[#64748B] dark:text-[#C0C0C0] hover:text-red-600"
                     title="Delete"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -461,31 +461,31 @@ export default function Documents() {
       {/* Details Modal */}
       {selectedDocDetails && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-xl border border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] p-5 space-y-4">
+          <div className="w-full max-w-md rounded-xl border border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#242424] p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-[#171717] dark:text-[#F5F5F5]">Document Details</h3>
-              <button type="button" onClick={() => setSelectedDocDetails(null)} className="text-[#64748B] dark:text-[#B3B3B3] hover:text-[#171717]">
+              <button type="button" onClick={() => setSelectedDocDetails(null)} className="text-[#64748B] dark:text-[#C0C0C0] hover:text-[#171717]">
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="space-y-2 text-xs">
-              <div className="flex justify-between py-1.5 border-b border-[#E5E7EB] dark:border-[#333333]">
+              <div className="flex justify-between py-1.5 border-b border-[#E5E7EB] dark:border-[#383838]">
                 <span className="text-[#64748B]">Filename</span>
                 <span className="font-medium text-[#171717] dark:text-[#F5F5F5] truncate max-w-[230px]">{selectedDocDetails.filename}</span>
               </div>
-              <div className="flex justify-between py-1.5 border-b border-[#E5E7EB] dark:border-[#333333]">
+              <div className="flex justify-between py-1.5 border-b border-[#E5E7EB] dark:border-[#383838]">
                 <span className="text-[#64748B]">Type</span>
                 <span className="font-medium">{selectedDocDetails.type}</span>
               </div>
-              <div className="flex justify-between py-1.5 border-b border-[#E5E7EB] dark:border-[#333333]">
+              <div className="flex justify-between py-1.5 border-b border-[#E5E7EB] dark:border-[#383838]">
                 <span className="text-[#64748B]">Pages</span>
                 <span className="font-medium">{selectedDocDetails.pages}</span>
               </div>
-              <div className="flex justify-between py-1.5 border-b border-[#E5E7EB] dark:border-[#333333]">
+              <div className="flex justify-between py-1.5 border-b border-[#E5E7EB] dark:border-[#383838]">
                 <span className="text-[#64748B]">Chunks</span>
                 <span className="font-medium">{selectedDocDetails.chunks}</span>
               </div>
-              <div className="flex justify-between py-1.5 border-b border-[#E5E7EB] dark:border-[#333333]">
+              <div className="flex justify-between py-1.5 border-b border-[#E5E7EB] dark:border-[#383838]">
                 <span className="text-[#64748B]">Size</span>
                 <span className="font-medium">{selectedDocDetails.size}</span>
               </div>
@@ -517,7 +517,7 @@ export default function Documents() {
       {/* Confirm Single Delete Modal */}
       {deletingDoc && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-sm rounded-xl border border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] p-5 space-y-4">
+          <div className="w-full max-w-sm rounded-xl border border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#242424] p-5 space-y-4">
             <div className="flex items-center gap-2.5 text-red-600">
               <AlertTriangle className="w-5 h-5 shrink-0" />
               <h3 className="text-sm font-semibold">Delete Document?</h3>
@@ -545,7 +545,7 @@ export default function Documents() {
       {/* Confirm Delete All Modal */}
       {confirmDeleteAllDocs && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-sm rounded-xl border border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] p-5 space-y-4">
+          <div className="w-full max-w-sm rounded-xl border border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#242424] p-5 space-y-4">
             <div className="flex items-center gap-2.5 text-red-600">
               <AlertTriangle className="w-5 h-5 shrink-0" />
               <h3 className="text-sm font-semibold">Remove All Documents?</h3>

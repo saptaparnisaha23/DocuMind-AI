@@ -8,7 +8,7 @@ export function BackendStatusIndicator() {
   let label = 'Connecting'
   let titleText = 'Connecting to DocuMind AI backend...'
   let badgeStyle =
-    'border-[#E5E7EB] dark:border-[#333333] bg-[#F8FAFC] dark:bg-[#242424] text-[#64748B] dark:text-[#B3B3B3]'
+    'border-[#E5E7EB] dark:border-[#383838] bg-[#F8FAFC] dark:bg-[#242424] text-[#64748B] dark:text-[#C0C0C0]'
 
   if (isLoading) {
     dotColor = 'bg-[#F5C451] animate-pulse'
@@ -24,7 +24,7 @@ export function BackendStatusIndicator() {
     label = 'AI Ready'
     titleText = `Backend active (${data.version || 'v1.0.0'})`
     badgeStyle =
-      'border-[#E5E7EB] dark:border-[#333333] bg-white dark:bg-[#242424] text-[#171717] dark:text-[#F5F5F5]'
+      'border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#242424] text-[#171717] dark:text-[#F5F5F5]'
   }
 
   return (
