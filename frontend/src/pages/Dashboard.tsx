@@ -2,9 +2,6 @@ import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   UploadCloud,
-  Library,
-  GitCompare,
-  FolderKanban,
   FileText,
   BookOpen,
   Layers,
@@ -119,27 +116,6 @@ export default function Dashboard() {
     }
   }
 
-  const quickShortcuts = [
-    {
-      title: 'Knowledge Library',
-      description: 'Search, filter, and inspect indexed files',
-      icon: Library,
-      onClick: () => navigate('/documents'),
-    },
-    {
-      title: 'Analyze & Compare',
-      description: 'Cross-check claims across multiple sources',
-      icon: GitCompare,
-      onClick: () => navigate('/compare'),
-    },
-    {
-      title: 'Workspaces',
-      description: 'Organize documents into focused collections',
-      icon: FolderKanban,
-      onClick: () => navigate('/collections'),
-    },
-  ]
-
   const overviewMetrics = [
     {
       label: 'Files Indexed',
@@ -234,62 +210,7 @@ export default function Dashboard() {
         </div>
       </section>
 
-      {/* 2. Quick Access Shortcuts (3 distinct cards, no duplicate Upload card) */}
-      <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {quickShortcuts.map((item) => {
-          const Icon = item.icon
-          return (
-            <button
-              key={item.title}
-              type="button"
-              onClick={item.onClick}
-              className="text-left rounded-xl border border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#1E1E1E] p-4 hover:border-[#3B82F6] dark:hover:border-[#60A5FA] transition-colors group"
-            >
-              <div className="flex items-center justify-between mb-2">
-                <div className="w-8 h-8 rounded-lg bg-[#EFF6FF] dark:bg-[#172B45] flex items-center justify-center">
-                  <Icon className="w-4 h-4 text-[#3B82F6] dark:text-[#60A5FA]" />
-                </div>
-                <ArrowRight className="w-4 h-4 text-[#64748B] dark:text-[#C0C0C0] group-hover:text-[#3B82F6] dark:group-hover:text-[#60A5FA] group-hover:translate-x-0.5 transition-all" />
-              </div>
-              <h3 className="text-sm font-semibold text-[#171717] dark:text-[#F5F5F5]">{item.title}</h3>
-              <p className="text-xs text-[#64748B] dark:text-[#C0C0C0] mt-0.5 line-clamp-1">{item.description}</p>
-            </button>
-          )
-        })}
-      </section>
-
-      {/* 3. Workspace Overview (Real Backend Metrics) */}
-      <section className="space-y-2.5">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-[#171717] dark:text-[#F5F5F5]">Workspace Overview</h3>
-          <Link to="/workspace" className="text-xs font-medium text-[#3B82F6] dark:text-[#60A5FA] hover:underline">
-            View Workspace
-          </Link>
-        </div>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {overviewMetrics.map((m) => {
-            const Icon = m.icon
-            return (
-              <Card key={m.label} className="border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#1E1E1E] rounded-xl shadow-none">
-                <CardContent className="p-4 flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-xs font-medium text-[#64748B] dark:text-[#C0C0C0]">{m.label}</p>
-                    <p className="text-xl font-bold text-[#171717] dark:text-[#F5F5F5] mt-1 tabular-nums">
-                      {m.value}
-                    </p>
-                    <p className="text-[11px] text-[#64748B] dark:text-[#A1A1AA] mt-0.5 truncate">{m.hint}</p>
-                  </div>
-                  <div className="w-8 h-8 rounded-lg bg-[#F8FAFC] dark:bg-[#242424] border border-[#E5E7EB] dark:border-[#383838] flex items-center justify-center shrink-0">
-                    <Icon className="w-4 h-4 text-[#3B82F6] dark:text-[#60A5FA]" />
-                  </div>
-                </CardContent>
-              </Card>
-            )
-          })}
-        </div>
-      </section>
-
-      {/* 4. Compact Upload Panel & Recent Activity */}
+      {/* 2. Upload Panel & Recent Activity (Brought right below hero, duplicate nav cards removed) */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Compact Upload & Index Card */}
         <Card className="lg:col-span-5 border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#1E1E1E] rounded-xl shadow-none flex flex-col">
@@ -326,7 +247,7 @@ export default function Dashboard() {
                 'flex-1 min-h-[145px] rounded-xl border border-dashed px-4 py-5 flex flex-col items-center justify-center text-center transition-colors',
                 isDragOver
                   ? 'border-[#3B82F6] bg-[#EFF6FF] dark:bg-[#172B45]'
-                  : 'border-[#E5E7EB] dark:border-[#383838] bg-[#F8FAFC] dark:bg-[#242424]'
+                  : 'border-[#E5E7EB] dark:border-[#383838] bg-[#FCFBF7] dark:bg-[#242424]'
               )}
             >
               <div className="w-9 h-9 rounded-lg bg-[#EFF6FF] dark:bg-[#172B45] flex items-center justify-center mb-2 relative">
@@ -410,7 +331,7 @@ export default function Dashboard() {
                 Document Uploads
               </p>
               {recentDocs.length === 0 ? (
-                <div className="rounded-lg border border-[#E5E7EB] dark:border-[#383838] bg-[#F8FAFC] dark:bg-[#242424] p-3.5 text-xs text-[#64748B] dark:text-[#C0C0C0]">
+                <div className="rounded-lg border border-[#E5E7EB] dark:border-[#383838] bg-[#FCFBF7] dark:bg-[#242424] p-3.5 text-xs text-[#64748B] dark:text-[#C0C0C0]">
                   No documents uploaded yet. Upload a file to start indexing.
                 </div>
               ) : (
@@ -418,7 +339,7 @@ export default function Dashboard() {
                   {recentDocs.map((doc) => (
                     <div
                       key={doc.filename}
-                      className="px-3 py-2 flex items-center justify-between gap-3 hover:bg-[#F8FAFC] dark:hover:bg-[#242424] transition-colors"
+                      className="px-3 py-2 flex items-center justify-between gap-3 hover:bg-[#FCFBF7] dark:hover:bg-[#242424] transition-colors"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-[#EFF6FF] dark:bg-[#172B45] text-[#3B82F6] dark:text-[#60A5FA] shrink-0">
@@ -457,7 +378,7 @@ export default function Dashboard() {
                 AI Sessions
               </p>
               {recentChats.length === 0 ? (
-                <div className="rounded-lg border border-[#E5E7EB] dark:border-[#383838] bg-[#F8FAFC] dark:bg-[#242424] p-3 text-xs text-[#64748B] dark:text-[#C0C0C0]">
+                <div className="rounded-lg border border-[#E5E7EB] dark:border-[#383838] bg-[#FCFBF7] dark:bg-[#242424] p-3 text-xs text-[#64748B] dark:text-[#C0C0C0]">
                   No AI sessions recorded yet.
                 </div>
               ) : (
@@ -467,7 +388,7 @@ export default function Dashboard() {
                       key={chat.session_id}
                       type="button"
                       onClick={() => navigate(`/chat?session_id=${chat.session_id}`)}
-                      className="w-full px-3 py-2 flex items-center justify-between gap-3 text-left hover:bg-[#F8FAFC] dark:hover:bg-[#242424] transition-colors"
+                      className="w-full px-3 py-2 flex items-center justify-between gap-3 text-left hover:bg-[#FCFBF7] dark:hover:bg-[#242424] transition-colors"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <MessageSquare className="w-3.5 h-3.5 text-[#3B82F6] dark:text-[#60A5FA] shrink-0" />
@@ -487,7 +408,38 @@ export default function Dashboard() {
         </Card>
       </section>
 
-      {/* 5. Minimal RAG Pipeline Strip */}
+      {/* 3. Workspace Overview (Real Backend Metrics) */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-[#171717] dark:text-[#F5F5F5]">Workspace Overview</h3>
+          <Link to="/workspace" className="text-xs font-medium text-[#3B82F6] dark:text-[#60A5FA] hover:underline">
+            View Workspace
+          </Link>
+        </div>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          {overviewMetrics.map((m) => {
+            const Icon = m.icon
+            return (
+              <Card key={m.label} className="border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#1E1E1E] rounded-xl shadow-none">
+                <CardContent className="p-4 flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-[#64748B] dark:text-[#C0C0C0]">{m.label}</p>
+                    <p className="text-xl font-bold text-[#171717] dark:text-[#F5F5F5] mt-1 tabular-nums">
+                      {m.value}
+                    </p>
+                    <p className="text-[11px] text-[#64748B] dark:text-[#A1A1AA] mt-0.5 truncate">{m.hint}</p>
+                  </div>
+                  <div className="w-8 h-8 rounded-lg bg-[#FCFBF7] dark:bg-[#242424] border border-[#E5E7EB] dark:border-[#383838] flex items-center justify-center shrink-0">
+                    <Icon className="w-4 h-4 text-[#3B82F6] dark:text-[#60A5FA]" />
+                  </div>
+                </CardContent>
+              </Card>
+            )
+          })}
+        </div>
+      </section>
+
+      {/* 4. Minimal RAG Pipeline Strip */}
       <section className="rounded-xl border border-[#E5E7EB] dark:border-[#383838] bg-white dark:bg-[#1E1E1E] px-4 py-3.5">
         <div className="flex items-center justify-between mb-2.5">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#C0C0C0]">

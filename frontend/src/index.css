@@ -2,13 +2,13 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
-  /* ☀️ Light Mode Theme Tokens (Minimalist Black, White, Soft Blue & Subtle Yellow) */
+  /* ☀️ Light Mode Theme Tokens (Minimalist Black, White, Soft Blue & Subtle Warm Yellow Hint) */
   :root, .light {
-    --bg: #F8FAFC;
+    --bg: #FCFAF3;
     --sidebar: #FFFFFF;
     --header: #FFFFFF;
     --surface: #FFFFFF;
-    --surface-hover: #F1F5F9;
+    --surface-hover: #F7F5EE;
     --border: #E5E7EB;
     --text-primary: #171717;
     --text-secondary: #64748B;
@@ -22,7 +22,7 @@
     --ai-accent: #3B82F6;
     --ai-soft: #EFF6FF;
 
-    --app-bg: #F8FAFC;
+    --app-bg: #FCFAF3;
     --app-surface: #FFFFFF;
     --app-surface-elevated: #F1F5F9;
     --app-subtle: #F8FAFC;
