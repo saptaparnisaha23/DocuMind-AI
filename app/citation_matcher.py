@@ -196,3 +196,240 @@ def classify_citation_confidence(confidence_pct: int | float) -> str:
     if pct >= MEDIUM_MATCH_THRESHOLD:
         return "Medium"
     return "Low"
+
+
+# ---------------------------------------------------------------------------
+# Citation Relevance & Attribution Filtering (Global, Domain-Agnostic)
+# ---------------------------------------------------------------------------
+_DOC_REFERENCE_RE = re.compile(
+    r"\b(?:pdf|docx?|pptx?|file|document|doc|uploaded|source|page|slide|section|chapter|table|figure|"
+    r"problem|question|exercise|q\.?\s*\d+|given|according to|from the|in the|notes|paper|textbook)\b",
+    re.IGNORECASE,
+)
+
+_PURE_ARITHMETIC_PREFIX_RE = re.compile(
+    r"^(?:what\s+is|whats|calculate|compute|evaluate|solve|find|tell\s+me|what'?s\s+the\s+(?:sum|value|result|answer)\s+of)?\s*",
+    re.IGNORECASE,
+)
+
+_PURE_ARITHMETIC_EXPR_RE = re.compile(
+    r"^[\d\s+\-*/×÷^().%=?,]+$",
+)
+
+_ABSENCE_PHRASES = (
+    "couldn't find sufficient information",
+    "could not find sufficient information",
+    "couldn't find relevant information",
+    "could not find relevant information",
+    "couldn't find any information",
+    "could not find any information",
+    "does not contain",
+    "do not contain",
+    "doesn't contain",
+    "don't contain",
+    "no information",
+    "no mention of",
+    "not mentioned",
+    "not provided",
+    "not specified",
+    "not available in",
+    "not found in",
+    "not covered in",
+    "not present in",
+    "does not appear in",
+    "do not appear in",
+    "absent from",
+    "outside the scope",
+    "do not have information",
+    "don't have information",
+    "cannot find",
+    "unable to find",
+    "insufficient information",
+)
+
+
+def is_pure_arithmetic_query(query: str) -> bool:
+    """
+    Return True only for standalone arithmetic expressions (e.g. '1+2=?', 'what is 25 * 4?')
+    that do not reference an uploaded document, page, slide, or question number.
+    """
+    if not query or not query.strip():
+        return False
+    q = query.strip()
+    if _DOC_REFERENCE_RE.search(q):
+        return False
+    body = _PURE_ARITHMETIC_PREFIX_RE.sub("", q).strip()
+    # Must contain at least one digit AND at least one arithmetic operator
+    if not re.search(r"\d", body):
+        return False
+    if not re.search(r"[+\-*/×÷^]", body):
+        return False
+    return bool(_PURE_ARITHMETIC_EXPR_RE.match(body))
+
+
+def _sentence_is_absence(sentence: str) -> bool:
+    low = (sentence or "").lower()
+    return any(p in low for p in _ABSENCE_PHRASES)
+
+
+def strip_citations_from_absence_sentences(answer_text: str) -> str:
+    """Remove [Citation X] tags attached directly to sentences disclosing missing information."""
+    if not answer_text:
+        return answer_text
+    parts = re.split(r"((?<=[.!?])\s+|\n+)", answer_text)
+    out = []
+    for part in parts:
+        if _sentence_is_absence(part) and "[Citation " in part:
+            cleaned = re.sub(r"\s*\[Citation \d+\]", "", part)
+            cleaned = re.sub(r"[ \t]+([.,;:!?])", r"\1", cleaned)
+            out.append(cleaned)
+        else:
+            out.append(part)
+    return "".join(out)
+
+
+def is_full_abstention_answer(answer_text: str) -> bool:
+    """
+    Return True when the entire response is an abstention (missing evidence in documents),
+    and False when the response contains substantive grounded claims alongside a partial note.
+    """
+    if not answer_text or not answer_text.strip():
+        return False
+    low = answer_text.lower()
+    has_absence = any(p in low for p in _ABSENCE_PHRASES)
+    if not has_absence:
+        return False
+
+    # Inspect substantive non-empty sentences (ignoring short lead-ins / headings)
+    sentences = [
+        s.strip()
+        for s in re.split(r"(?<=[.!?])\s+|\n+", answer_text)
+        if len(s.strip()) >= 18
+    ]
+    if not sentences:
+        return True
+
+    non_absence_with_citations = [
+        s for s in sentences if not _sentence_is_absence(s) and "[Citation " in s
+    ]
+    if non_absence_with_citations:
+        # Partial answer: some claims are genuinely grounded with citations
+        return False
+
+    absence_count = sum(1 for s in sentences if _sentence_is_absence(s))
+    # Full abstention if majority of substantive sentences disclose missing evidence,
+    # or if it uses the canonical abstention opening without grounded citations.
+    if absence_count >= max(1, len(sentences) / 2):
+        return True
+    first_low = sentences[0].lower()
+    return any(
+        k in first_low
+        for k in (
+            "couldn't find sufficient information",
+            "could not find sufficient information",
+            "couldn't find relevant information",
+            "could not find relevant information",
+            "does not contain",
+            "do not contain",
+            "not found in",
+        )
+    )
+
+
+def strip_all_citation_tags(answer_text: str) -> str:
+    """Strip all [Citation X] / [X] markers cleanly without leaving broken spacing."""
+    if not answer_text:
+        return answer_text
+    cleaned = re.sub(
+        r"\s*\[(?:Citations?\s+)?\d+(?:\s*,\s*(?:Citations?\s*)?\d+)*\]",
+        "",
+        answer_text,
+        flags=re.IGNORECASE,
+    )
+    cleaned = re.sub(r"[ \t]+([.,;:!?])", r"\1", cleaned)
+    return cleaned.strip()
+
+
+def filter_relevant_citations(
+    clean_answer: str,
+    question: str,
+    selected_candidates: List[dict],
+) -> tuple[str, List[int]]:
+    """
+    Determine which retrieved candidate indices (1-based) genuinely support `clean_answer`.
+
+    Returns (updated_answer, relevant_old_indices):
+      - Returns ([]) and strips tags for pure arithmetic queries (e.g., '1+2=?').
+      - Returns ([]) and strips tags for full abstention answers.
+      - Removes stray citation tags from abstention sentences in partial answers while
+        preserving citations on genuinely supported claims.
+      - Drops explicitly cited chunks that share no meaningful content overlap with the
+        citing sentences or question.
+      - Never blindly attaches all retrieved chunks when no citations were emitted.
+    """
+    if not selected_candidates:
+        return strip_all_citation_tags(clean_answer), []
+
+    # 1. Pure arithmetic queries should never be attributed to uploaded documents
+    if is_pure_arithmetic_query(question):
+        return strip_all_citation_tags(clean_answer), []
+
+    # 2. Full abstention responses should not display unrelated document citations
+    if is_full_abstention_answer(clean_answer):
+        return strip_all_citation_tags(clean_answer), []
+
+    # 3. For partial answers, strip stray citations sitting on absence-disclosure sentences
+    updated_answer = strip_citations_from_absence_sentences(clean_answer)
+
+    cited_indices = sorted({int(x) for x in re.findall(r"\[Citation (\d+)\]", updated_answer)})
+
+    # Build per-chunk content token sets
+    chunk_tokens = [set(_tokenize_content(c.get("doc", ""))) for c in selected_candidates]
+    ans_tokens = set(_tokenize_content(strip_all_citation_tags(updated_answer)))
+    q_tokens = set(_tokenize_content(question))
+
+    # 4. Validate explicitly cited chunks so irrelevant pages aren't kept
+    if cited_indices:
+        cited_sents: Dict[int, List[str]] = {}
+        for sent in re.split(r"(?<=[.!?])\s+|\n+", updated_answer):
+            if _sentence_is_absence(sent):
+                continue
+            for m in re.findall(r"\[Citation (\d+)\]", sent):
+                cited_sents.setdefault(int(m), []).append(re.sub(r"\[Citation \d+\]", "", sent))
+
+        kept: List[int] = []
+        dropped: List[int] = []
+        for idx in cited_indices:
+            if not (1 <= idx <= len(chunk_tokens)):
+                dropped.append(idx)
+                continue
+            c_toks = chunk_tokens[idx - 1]
+            s_toks = set(_tokenize_content(" ".join(cited_sents.get(idx, []))))
+            s_overlap = len(s_toks & c_toks)
+            q_overlap = len(q_tokens & c_toks)
+            # Keep if the citing sentence shares meaningful content with the chunk,
+            # or (for very short answers like a number/name) the question matches strongly.
+            if s_overlap >= 2 or (len(s_toks) <= 4 and (s_overlap >= 1 or q_overlap >= 2)):
+                kept.append(idx)
+            else:
+                dropped.append(idx)
+
+        for idx in dropped:
+            updated_answer = re.sub(rf"\s*\[Citation {idx}\]", "", updated_answer)
+        updated_answer = re.sub(r"[ \t]+([.,;:!?])", r"\1", updated_answer).strip()
+        return updated_answer, kept
+
+    # 5. No explicit citations emitted by LLM: attach ONLY strongly grounded chunks
+    #    (never blindly attach all retrieved chunks for general-knowledge/math answers).
+    if not ans_tokens:
+        return updated_answer, []
+
+    inferred: List[int] = []
+    for idx, c_toks in enumerate(chunk_tokens, start=1):
+        ans_ov = len(ans_tokens & c_toks)
+        ans_cov = ans_ov / len(ans_tokens)
+        q_ov = len(q_tokens & c_toks)
+        if (ans_ov >= 3 and ans_cov >= 0.25) or (ans_ov >= 2 and q_ov >= 2 and ans_cov >= 0.20):
+            inferred.append(idx)
+
+    return updated_answer, inferred

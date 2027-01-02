@@ -4,6 +4,7 @@ from app.citation_matcher import (
     classify_citation_confidence,
     compute_citation_confidence,
     compute_source_text_match,
+    filter_relevant_citations,
 )
 from app.rag_config import DEFAULT_RAG_CONFIG
 from google import genai
@@ -2535,22 +2536,13 @@ def _finalize_rag_answer(
         confidence = 0
     else:
         clean_answer, citation_verification = verify_claims_and_citations(clean_answer, selected_candidates)
-        cited_indices_str = re.findall(r'\[Citation (\d+)\]', clean_answer)
-        cited_indices = sorted(list(set(int(x) for x in cited_indices_str)))
-
-        is_absence_disclosure = any(
-            p in clean_answer.lower()
-            for p in ("does not contain", "do not contain", "no information", "not mentioned", "not provided", "not specified", "not available in the")
+        clean_answer, cited_indices = filter_relevant_citations(
+            clean_answer,
+            question,
+            selected_candidates,
         )
-        if not cited_indices and not is_absence_disclosure:
-            for idx, item in enumerate(selected_candidates):
-                words = set(re.findall(r'\b\w{4,}\b', item["doc"].lower()))
-                answer_words = set(re.findall(r'\b\w{4,}\b', clean_answer.lower()))
-                if len(words.intersection(answer_words)) >= 3:
-                    cited_indices.append(idx + 1)
-
-        if not cited_indices and not is_absence_disclosure:
-            cited_indices = list(range(1, len(selected_candidates) + 1))
+        if not cited_indices:
+            confidence = 0
 
         # Capture answer sentences that cite each original chunk index BEFORE replacing [Citation X]
         cited_sentences_by_old_idx: dict[int, list[str]] = {}
