@@ -910,14 +910,21 @@ export default function NewChat() {
 
         {/* 3. INPUT BAR & MONOCHROME CHIPS */}
         <div className="pt-3.5 border-t border-[#E5E7EB] dark:border-[#383838] space-y-3 shrink-0">
-          <div className="relative rounded-2xl border border-[#E5E7EB] dark:border-[#383838] bg-[#F8FAFC] dark:bg-[#242424] py-3 px-4 pl-5 flex items-center gap-3 focus-within:border-[#404040] focus-within:ring-1 focus-within:ring-white/20 transition-all min-h-[54px]">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              handleSendMessage()
+            }}
+            className="relative rounded-2xl border border-[#E5E7EB] dark:border-[#383838] bg-[#F8FAFC] dark:bg-[#242424] py-3 px-4 pl-5 flex items-center gap-3 focus-within:border-[#404040] focus-within:ring-1 focus-within:ring-white/20 transition-all min-h-[54px]"
+          >
             <input
               type="text"
+              enterKeyHint="send"
               value={promptText}
               disabled={isLoading}
               onChange={(e) => setPromptText(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault()
                   handleSendMessage()
                 }
@@ -925,15 +932,15 @@ export default function NewChat() {
               placeholder="Ask a question about your selected documents..."
               className="w-full bg-transparent text-base text-[#171717] dark:text-white placeholder:text-[15px] placeholder:text-[#64748B] dark:text-[#C0C0C0] focus:outline-none disabled:opacity-50 font-normal"
             />
-            <button 
-              onClick={() => handleSendMessage()}
+            <button
+              type="submit"
               disabled={isLoading || !promptText.trim()}
               className="h-9 w-9 bg-[#3B82F6] hover:bg-[#2563EB] text-[#171717] dark:text-white rounded-xl flex items-center justify-center shrink-0 disabled:opacity-30 transition-all shadow-xs cursor-pointer"
               title="Send Message"
             >
               <Send className="w-4 h-4 text-[#171717] dark:text-white stroke-[2.5]" />
             </button>
-          </div>
+          </form>
 
           {/* Quick Action Chips */}
           <div className="flex flex-wrap items-center justify-center gap-2">
