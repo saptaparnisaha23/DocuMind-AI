@@ -1,5 +1,10 @@
 import sys
 from app.retrieve import retrieve_chunks, retrieve_multihop, rerank_candidates, collection
+from app.citation_matcher import (
+    classify_citation_confidence,
+    compute_citation_confidence,
+    compute_source_text_match,
+)
 from app.rag_config import DEFAULT_RAG_CONFIG
 from google import genai
 from google.genai import types
@@ -2612,12 +2617,11 @@ def _finalize_rag_answer(
                     (0.58 + 0.34 * q_cov) if q_cov >= 0.40 else 0.0,
                     (0.62 + 0.33 * a_cov) if a_cov >= 0.35 else 0.0,
                 )
-                similarity_pct = min(99, max(40, round(max(score_val, combined_conf) * 100)))
-                confidence_pct = min(99, max(40, round(combined_conf * 100)))
+                # A. Retrieval relevance (how relevant the chunk is to the user's question)
+                retrieval_relevance_pct = min(99, max(0, round(max(score_val, combined_conf) * 100)))
 
                 doc_id = meta.get("doc_id") or meta.get("document_id") or doc_name
                 section_h = meta.get("section_heading") or meta.get("chapter") or f"Section (Page {page_num})"
-                evidence_str = "High" if confidence_pct >= 75 else ("Medium" if confidence_pct >= 50 else "Low")
                 preview_html = extract_preview_with_highlights(snippet, question)
 
                 best_snippet = snippet[:280]
@@ -2648,6 +2652,22 @@ def _finalize_rag_answer(
                     if window_text:
                         best_snippet = window_text[:300]
 
+                # B. Source text matching (how closely cited text matches the actual document chunk)
+                match_info = compute_source_text_match(
+                    best_snippet,
+                    snippet,
+                    doc_match=(meta.get("document", doc_name) == doc_name),
+                )
+                source_match_pct = int(match_info["source_match_pct"])
+                match_type = str(match_info["match_type"])
+                # C. Citation confidence (independent from raw retrieval distance)
+                confidence_pct = compute_citation_confidence(
+                    retrieval_relevance_pct,
+                    source_match_pct,
+                    bool(match_info["verified"]),
+                )
+                evidence_str = classify_citation_confidence(confidence_pct)
+
                 formatted_sources.append({
                     "document_id": doc_id,
                     "document_name": doc_name,
@@ -2660,8 +2680,12 @@ def _finalize_rag_answer(
                     "chunk_text": snippet,
                     "content": snippet,
                     "preview": preview_html,
+                    "retrieval_relevance": retrieval_relevance_pct,
+                    "source_match": source_match_pct,
+                    "source_match_pct": source_match_pct,
+                    "match_type": match_type,
                     "confidence": confidence_pct,
-                    "similarity": similarity_pct,
+                    "similarity": source_match_pct,
                     "evidence_strength": evidence_str,
                     "start_offset": meta.get("start_char", 0),
                     "end_offset": meta.get("end_char", len(snippet)),

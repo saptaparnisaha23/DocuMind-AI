@@ -12,6 +12,10 @@ export interface CitationSource {
   snippet?: string
   confidence?: number
   similarity?: number
+  retrieval_relevance?: number
+  source_match?: number
+  source_match_pct?: number
+  match_type?: string
   evidence_strength?: 'High' | 'Medium' | 'Low' | string
   rank?: number
 }
@@ -24,18 +28,48 @@ interface SourcePanelProps {
   currentPage?: number
 }
 
-// Helper to derive Match Quality (High / Medium / Low) with color styling
+function normalizePercentage(value?: number): number | undefined {
+  if (typeof value !== 'number' || Number.isNaN(value)) return undefined
+  // Backend sends 0–100 integers; legacy callers may send 0–1 floats.
+  if (value > 0 && value <= 1) return Math.round(value * 100)
+  return Math.max(0, Math.min(100, Math.round(value)))
+}
+
+// Helper to derive Match Quality (High / Medium / Low) with color styling.
+// Prioritizes actual source-text correspondence & citation confidence over raw retrieval score.
 export function getMatchQuality(source: CitationSource): { label: string; badgeClass: string } {
-  const conf = source.confidence ?? (source.similarity ? Math.round(source.similarity * 100) : 80)
+  const sourceMatch = normalizePercentage(source.source_match_pct ?? source.source_match)
+  const confidence = normalizePercentage(source.confidence)
+  const similarity = normalizePercentage(source.similarity)
+  const score = sourceMatch ?? confidence ?? similarity
   const strength = source.evidence_strength
 
-  if (strength === 'High' || conf >= 75) {
+  if (score !== undefined) {
+    if (score >= 75) {
+      return {
+        label: 'High Match',
+        badgeClass: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
+      }
+    }
+    if (score >= 50) {
+      return {
+        label: 'Medium Match',
+        badgeClass: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
+      }
+    }
+    return {
+      label: 'Low Match',
+      badgeClass: 'bg-rose-500/10 text-rose-400 border-rose-500/20',
+    }
+  }
+
+  if (strength === 'High') {
     return {
       label: 'High Match',
       badgeClass: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
     }
   }
-  if (strength === 'Medium' || conf >= 50) {
+  if (strength === 'Medium') {
     return {
       label: 'Medium Match',
       badgeClass: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
