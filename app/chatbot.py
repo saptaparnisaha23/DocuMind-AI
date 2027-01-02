@@ -2582,18 +2582,35 @@ def _finalize_rag_answer(
                 page_num = meta.get("page", "Unknown Page")
                 snippet = item["doc"]
 
+                # Answer terms specifically linked to this citation index
+                cited_ans_text = " ".join(cited_sentences_by_old_idx.get(old_idx, []))
+                ans_terms = {
+                    w.lower() for w in re.findall(r'\b[a-zA-Z0-9]{3,}\b', cited_ans_text)
+                    if w.lower() not in _snippet_stopwords
+                }
+
                 chunk_words_lower = set(re.findall(r'\b[a-zA-Z0-9]{2,}\b', snippet.lower()))
                 q_cov = (
                     len(distinctive_q_terms & chunk_words_lower) / len(distinctive_q_terms)
                     if distinctive_q_terms else 0.0
                 )
+                a_cov = (
+                    len(ans_terms & chunk_words_lower) / len(ans_terms)
+                    if ans_terms else 0.0
+                )
                 score_val = float(item.get("score", 0.8))
                 sem_val = float(item.get("semantic_score", score_val))
                 kw_val = float(item.get("keyword_score", 0.0))
+                # Calibrate confidence using semantic score, keyword overlap, query coverage,
+                # and actual grounding overlap between the cited answer claim and this chunk.
+                # Avoids artificially low % when an answer is strongly grounded via paraphrased queries.
+                calibrated_sem = min(0.95, sem_val * 1.18) if sem_val >= 0.45 else sem_val
                 combined_conf = max(
                     score_val,
+                    calibrated_sem,
                     0.55 * sem_val + 0.45 * kw_val,
-                    (0.55 + 0.35 * q_cov) if q_cov >= 0.5 else 0.0,
+                    (0.58 + 0.34 * q_cov) if q_cov >= 0.40 else 0.0,
+                    (0.62 + 0.33 * a_cov) if a_cov >= 0.35 else 0.0,
                 )
                 similarity_pct = min(99, max(40, round(max(score_val, combined_conf) * 100)))
                 confidence_pct = min(99, max(40, round(combined_conf * 100)))
@@ -2602,13 +2619,6 @@ def _finalize_rag_answer(
                 section_h = meta.get("section_heading") or meta.get("chapter") or f"Section (Page {page_num})"
                 evidence_str = "High" if confidence_pct >= 75 else ("Medium" if confidence_pct >= 50 else "Low")
                 preview_html = extract_preview_with_highlights(snippet, question)
-
-                # Answer terms specifically linked to this citation index
-                cited_ans_text = " ".join(cited_sentences_by_old_idx.get(old_idx, []))
-                ans_terms = {
-                    w.lower() for w in re.findall(r'\b[a-zA-Z0-9]{3,}\b', cited_ans_text)
-                    if w.lower() not in _snippet_stopwords
-                }
 
                 best_snippet = snippet[:280]
                 sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+|\n+', snippet.strip()) if s.strip()]

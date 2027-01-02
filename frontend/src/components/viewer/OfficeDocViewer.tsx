@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { FileText, Download, Loader2, AlertCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import apiClient from '@/api/client'
+import { findHighlightRange, scoreTextForHighlight } from './highlightUtils'
 
 interface OfficeDocViewerProps {
   documentUrl: string
@@ -18,27 +19,12 @@ interface PreviewPage {
 }
 
 function renderHighlightedText(text: string, highlight?: string, markRef?: React.RefObject<HTMLElement | null>) {
-  if (!highlight || !highlight.trim()) return text
-  const cleanNeedle = highlight.trim().replace(/^["']|["']$/g, '')
-  if (cleanNeedle.length < 4) return text
+  const range = findHighlightRange(text, highlight)
+  if (!range) return text
 
-  const lowerText = text.toLowerCase()
-  const lowerNeedle = cleanNeedle.toLowerCase()
-  let idx = lowerText.indexOf(lowerNeedle)
-  let matchLen = cleanNeedle.length
-
-  // Fall back to matching the first distinctive 40-char phrase if exact snippet wraps across paragraphs
-  if (idx === -1 && cleanNeedle.length > 35) {
-    const shortNeedle = cleanNeedle.slice(0, 45).trim()
-    idx = lowerText.indexOf(shortNeedle.toLowerCase())
-    matchLen = shortNeedle.length
-  }
-
-  if (idx === -1) return text
-
-  const before = text.slice(0, idx)
-  const matched = text.slice(idx, idx + matchLen)
-  const after = text.slice(idx + matchLen)
+  const before = text.slice(0, range.start)
+  const matched = text.slice(range.start, range.end)
+  const after = text.slice(range.end)
 
   return (
     <>
@@ -95,9 +81,16 @@ export const OfficeDocViewer: React.FC<OfficeDocViewerProps> = ({
 
   const firstMatchedPageIndex = useMemo(() => {
     if (!highlightText || !highlightText.trim()) return -1
-    const clean = highlightText.trim().replace(/^["']|["']$/g, '').toLowerCase()
-    const probe = clean.length > 40 ? clean.slice(0, 40) : clean
-    return pages.findIndex((p) => (p.text || '').toLowerCase().includes(probe))
+    let bestIdx = -1
+    let bestScore = 0
+    pages.forEach((p, idx) => {
+      const score = scoreTextForHighlight(p.text || '', highlightText)
+      if (score > bestScore) {
+        bestScore = score
+        bestIdx = idx
+      }
+    })
+    return bestScore >= 2.0 ? bestIdx : -1
   }, [pages, highlightText])
 
   useEffect(() => {
