@@ -239,7 +239,18 @@ _ABSENCE_PHRASES = (
     "does not appear in",
     "do not appear in",
     "absent from",
+    "do not mention",
+    "does not mention",
+    "doesn't mention",
+    "don't mention",
+    "not discussed",
+    "no details",
+    "no reference",
+    "does not address",
+    "do not address",
+    "beyond the scope",
     "outside the scope",
+    "unrelated to",
     "do not have information",
     "don't have information",
     "cannot find",
@@ -376,6 +387,19 @@ def filter_relevant_citations(
 
     # 2. Full abstention responses should not display unrelated document citations
     if is_full_abstention_answer(clean_answer):
+        return strip_all_citation_tags(clean_answer), []
+
+    # 2b. Out-of-document question guard: if the answer discloses missing info AND
+    #     none of the question's distinctive terms appear in any retrieved chunk
+    #     (e.g., "Who is Virat Kohli?" -> "The docs only cover Transformers [1]. No mention of Virat Kohli."),
+    #     do NOT attach unrelated document citations.
+    q_tokens_check = set(_tokenize_content(question))
+    all_chunk_tokens = set().union(*[set(_tokenize_content(c.get("doc", ""))) for c in selected_candidates])
+    if (
+        q_tokens_check
+        and len(q_tokens_check & all_chunk_tokens) == 0
+        and any(p in clean_answer.lower() for p in _ABSENCE_PHRASES)
+    ):
         return strip_all_citation_tags(clean_answer), []
 
     # 3. For partial answers, strip stray citations sitting on absence-disclosure sentences

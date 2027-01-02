@@ -105,6 +105,65 @@ def test_unrelated_explicit_citation_dropped():
     assert "[Citation 2]" not in cleaned
 
 
+def test_hf_pipeline_purpose_keeps_relevant_citation():
+    candidates = [
+        _cand("pipeline() is the easiest way to use a pretrained model for tasks like sentiment analysis and text classification.", page=1, doc="Hugging Face Exam Notes.pdf"),
+        _cand("Datasets library loads and processes training corpora efficiently.", page=4, doc="Hugging Face Exam Notes.pdf"),
+    ]
+    ans = "The purpose of pipeline() in Hugging Face Transformers is to provide an easy way to use pretrained models for tasks like sentiment analysis [Citation 1]."
+    cleaned, kept = filter_relevant_citations(
+        ans,
+        "What is the purpose of pipeline() in Hugging Face Transformers?",
+        candidates,
+    )
+    assert kept == [1], f"Expected [1], got {kept}"
+    assert "[Citation 1]" in cleaned
+
+
+def test_hf_pipeline_internal_steps_keeps_relevant_citation():
+    candidates = [
+        _cand("Internally, pipeline() does three steps: raw text tokenization, model prediction, and post-processing into a readable result.", page=2, doc="Hugging Face Exam Notes.pdf"),
+        _cand("Unrelated appendix about installation commands.", page=8, doc="Hugging Face Exam Notes.pdf"),
+    ]
+    ans = "Internally, pipeline() performs tokenization, model prediction, and post-processing into a readable result [Citation 1]."
+    cleaned, kept = filter_relevant_citations(
+        ans,
+        "Explain how the pipeline works internally.",
+        candidates,
+    )
+    assert kept == [1], f"Expected [1], got {kept}"
+
+
+def test_virat_kohli_meta_sentence_strips_all_hf_citations():
+    candidates = [
+        _cand("Hugging Face Transformers provides pretrained models and pipeline() helpers.", page=1, doc="Hugging Face Exam Notes.pdf"),
+        _cand("Tokenizers convert raw text into token IDs.", page=2, doc="Hugging Face Exam Notes.pdf"),
+    ]
+    for ans in [
+        "Sufficient information about Virat Kohli is not available in the uploaded documents [Citation 1].",
+        "The provided documents focus on Hugging Face Transformers and do not mention Virat Kohli [Citation 1].",
+        "The provided documents only cover Hugging Face Transformers [Citation 1]. Therefore, there is no information about Virat Kohli.",
+    ]:
+        cleaned, kept = filter_relevant_citations(ans, "Who is Virat Kohli?", candidates)
+        assert kept == [], f"Expected [] for '{ans}', got {kept}"
+        assert "[Citation" not in cleaned
+
+
+def test_doc_question_followed_by_arithmetic_has_no_inherited_citations():
+    candidates = [
+        _cand("Hugging Face Transformers provides pipeline() for pretrained inference.", page=1, doc="Hugging Face Exam Notes.pdf"),
+    ]
+    _, kept_first = filter_relevant_citations(
+        "pipeline() provides pretrained inference [Citation 1].",
+        "What is the purpose of pipeline() in Hugging Face Transformers?",
+        candidates,
+    )
+    cleaned_second, kept_second = filter_relevant_citations("3", "1+2=?", candidates)
+    assert kept_first == [1]
+    assert kept_second == []
+    assert "[Citation" not in cleaned_second
+
+
 def run_all():
     tests = [
         test_1_direct_grounded_answer_keeps_citation,
@@ -114,6 +173,10 @@ def run_all():
         test_5_general_knowledge_gets_no_citations,
         test_6_partial_answer_preserves_supported_and_strips_absent,
         test_unrelated_explicit_citation_dropped,
+        test_hf_pipeline_purpose_keeps_relevant_citation,
+        test_hf_pipeline_internal_steps_keeps_relevant_citation,
+        test_virat_kohli_meta_sentence_strips_all_hf_citations,
+        test_doc_question_followed_by_arithmetic_has_no_inherited_citations,
     ]
     for t in tests:
         t()

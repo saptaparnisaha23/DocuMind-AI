@@ -423,6 +423,10 @@ export default function NewChat() {
               snippet: src.content || src.chunk_text || src.text || src.preview || undefined,
               confidence: src.confidence,
               similarity: src.similarity,
+              retrieval_relevance: src.retrieval_relevance,
+              source_match: src.source_match,
+              source_match_pct: src.source_match_pct,
+              match_type: src.match_type,
               evidence_strength: src.evidence_strength,
               rank: src.rank,
             }))
@@ -449,12 +453,14 @@ export default function NewChat() {
               queryClient.invalidateQueries({ queryKey: ['collection-detail', paramCollectionId] })
             }
 
-            // Keep viewer closed if it wasn't open; if it IS already open, sync it to the new answer's top citation
+            // Keep viewer synced strictly to the current message's citations; clear stale sources on non-cited replies
             if (aiSources.length > 0) {
               setViewerSources(aiSources)
               if (isViewerOpen) {
                 handleOpenCitation(aiSources[0], aiSources)
               }
+            } else {
+              setViewerSources([])
             }
           },
           onError: (errMsg) => {
